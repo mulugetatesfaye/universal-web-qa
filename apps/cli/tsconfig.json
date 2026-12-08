@@ -12,6 +12,10 @@
     { "path": "../../packages/config" },
     { "path": "../../packages/providers" },
     { "path": "../../packages/project-detector" },
-    { "path": "../../packages/core" }
+    { "path": "../../packages/core" },
+    { "path": "../../packages/evidence" },
+    { "path": "../../packages/findings" },
+    { "path": "../../packages/reporting" },
+    { "path": "../../packages/runner" }
   ]
 }

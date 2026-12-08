@@ -10,6 +10,9 @@
     { "path": "./packages/browser" },
     { "path": "./packages/crawler" },
     { "path": "./packages/accessibility" },
+    { "path": "./packages/evidence" },
+    { "path": "./packages/findings" },
+    { "path": "./packages/reporting" },
     { "path": "./packages/runner" },
     { "path": "./apps/cli" }
   ]

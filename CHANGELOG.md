@@ -2,6 +2,41 @@
 
 All notable changes are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-08
+
+### Added
+
+- `@uwqa/evidence`: content-addressed evidence store (`<sha256>.<ext>`), deterministic evidence IDs, per-run `evidence/index.json`, and integrity verification covering missing, unreadable, hash-mismatched, size-mismatched, unsafe-path, and hashless artifacts.
+- `@uwqa/findings`: persistent `findings.json` store with atomic writes, deterministic reconciliation, five-state lifecycle (`open`, `confirmed`, `false-positive`, `fixed`, `verified`), explicit transition rules and history, occurrence counts, and reopening when a resolved finding recurs.
+- `@uwqa/reporting`: Markdown, self-contained HTML, and canonical JSON renderers with severity, priority, and lifecycle dashboards; findings include status, occurrences, reproduction steps, linked evidence, and history; evidence tables include SHA-256, size, and integrity status.
+- Severity/confidence priority model (`P0`–`P4`) and `summary.byPriority` in run reports.
+- `uwqa run` command that audits, reconciles findings, saves the store, verifies evidence, and renders configured report formats.
+- `uwqa report [runId]` command with latest-run selection, Markdown/HTML/JSON output, stdout mode, and overwrite protection.
+- `uwqa findings list` and `uwqa findings update` commands for explicit lifecycle triage.
+- Unit tests for evidence, lifecycle, and rendering, plus CLI tests covering run artifacts, lifecycle across reruns, failed runs, report selection and guards, evidence tampering, and findings triage.
+- Agent Skill reporting reference and updated skill, README, architecture, security, and roadmap documentation.
+
+### Changed
+
+- `@uwqa/runner` now writes an evidence index, includes priorities in findings and summaries, and writes the canonical report through a validated `saveRunReport`.
+- Report artifacts use content-hash filenames instead of `-axe`/`-screenshot` suffixes; the run directory also contains `report.md` and `report.html` when configured.
+- Test suite expanded to 130 passing tests plus two skipped opt-in browser tests.
+- Version bumped to `0.3.0`.
+
+### Security
+
+- HTML reports are self-contained with a restrictive CSP, no scripts, and no external assets; Markdown and HTML escape all dynamic page and tool text.
+- Evidence paths are confined to the project root, references are re-hashed, and integrity failures are surfaced as warnings.
+- Lifecycle changes are explicit user actions; reconciliation cannot auto-mark a finding fixed or verified, and missing findings are never treated as passes.
+- Report files honor path confinement and require `--force` to overwrite an explicit output file.
+
+### Known limitations
+
+- Accessibility scanning covers one viewport per run and axe-core's automated rules only; it is not WCAG certification.
+- No authentication, cookies, or session support; link-based crawling does not interact with forms or client-side state.
+- No automated verification run for `fixed`/`verified` transitions; statuses reflect user-recorded judgment.
+- Other test modules, remediation, and the MCP server remain later phases.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added

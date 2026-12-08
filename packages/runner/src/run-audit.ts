@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Viewport } from '@uwqa/schemas';
 import {
+  derivePriority,
   runReportSchema,
   type EvidenceRef,
   type Finding,
@@ -9,6 +10,7 @@ import {
   type RunReport,
 } from '@uwqa/schemas';
 import { createPlaywrightBrowserProvider, type BrowserProvider } from '@uwqa/browser';
+import { EvidenceStore } from '@uwqa/evidence';
 import { crawlSite, type CrawlPageRecord } from '@uwqa/crawler';
 import {
   loadAxeCoreBundle,
@@ -26,7 +28,6 @@ import {
   truncateText,
   UsageError,
 } from '@uwqa/shared';
-import { evidenceSlug, writeEvidence } from './evidence.js';
 
 const MAX_FINDINGS = 5_000;
 const MAX_WARNINGS = 200;
@@ -101,6 +102,7 @@ export async function runAccessibilityAudit(options: AccessibilityAuditOptions):
   const runDir = path.join(outputRoot, 'runs', runId);
   const evidenceDir = path.join(runDir, 'evidence');
   await mkdir(evidenceDir, { recursive: true });
+  const evidenceStore = new EvidenceStore({ projectRoot: options.projectRoot, evidenceDir });
 
   const bundle = options.axe ?? (await loadAxeCoreBundle());
   const provider = options.provider ?? createPlaywrightBrowserProvider();
@@ -144,33 +146,28 @@ export async function runAccessibilityAudit(options: AccessibilityAuditOptions):
           state.violations = audit.violations.length;
           state.incomplete = audit.incompleteCount;
 
-          const slug = evidenceSlug(pageRecord.url);
-          const auditEvidence = await writeEvidence({
-            evidenceDir,
-            projectRoot: options.projectRoot,
-            fileName: `${slug}-axe.json`,
+          const auditEvidence = await evidenceStore.write({
             contents: JSON.stringify({ ...audit.results, url: pageUrl }),
             kind: 'audit-json',
+            extension: 'json',
             description: `axe-core results for ${pageUrl}`,
             now,
           });
-          evidence.push(auditEvidence);
+          if (!evidence.some((item) => item.id === auditEvidence.id)) evidence.push(auditEvidence);
           const evidenceIds = [auditEvidence.id];
 
           if (audit.violations.length > 0) {
             try {
               const screenshot = await browserPage.screenshot({ fullPage: false });
-              const screenshotEvidence = await writeEvidence({
-                evidenceDir,
-                projectRoot: options.projectRoot,
-                fileName: `${slug}-screenshot.png`,
+              const screenshotEvidence = await evidenceStore.write({
                 contents: screenshot,
                 kind: 'screenshot',
+                extension: 'png',
                 description: `Viewport screenshot for ${pageUrl} (${audit.violations.length} accessibility violations)`,
                 now,
               });
-              evidence.push(screenshotEvidence);
-              evidenceIds.push(screenshotEvidence.id);
+              if (!evidence.some((item) => item.id === screenshotEvidence.id)) evidence.push(screenshotEvidence);
+              if (!evidenceIds.includes(screenshotEvidence.id)) evidenceIds.push(screenshotEvidence.id);
             } catch (error) {
               addWarning(
                 `Could not capture screenshot evidence for ${pageUrl}: ${truncateText(sanitizePageError(error, pageRecord.url, pageUrl), MAX_WARNING_DETAIL_CHARS)}`,
@@ -235,7 +232,11 @@ export async function runAccessibilityAudit(options: AccessibilityAuditOptions):
   });
 
   const bySeverity = { critical: 0, high: 0, medium: 0, low: 0, informational: 0 };
-  for (const finding of findings) bySeverity[finding.severity] += 1;
+  const byPriority = { P0: 0, P1: 0, P2: 0, P3: 0, P4: 0 };
+  for (const finding of findings) {
+    bySeverity[finding.severity] += 1;
+    byPriority[finding.priority ?? derivePriority(finding.severity, finding.confidence)] += 1;
+  }
 
   const audited = pages.filter((page) => page.accessibility.audited).length;
   const status = crawlPages.some((page) => !pageFailed(page)) ? 'completed' : 'failed';
@@ -263,6 +264,7 @@ export async function runAccessibilityAudit(options: AccessibilityAuditOptions):
       audited,
       findings: findings.length,
       bySeverity,
+      byPriority,
     },
     pages,
     findings,
@@ -276,9 +278,20 @@ export async function runAccessibilityAudit(options: AccessibilityAuditOptions):
   }
 
   const reportPath = path.join(runDir, 'report.json');
-  await writeFile(reportPath, `${JSON.stringify(parsed.data, null, 2)}\n`, 'utf8');
+  const report = await saveRunReport(reportPath, parsed.data);
+  await evidenceStore.writeIndex({ runId, entries: report.evidence, now });
 
-  return { report: parsed.data, reportPath };
+  return { report, reportPath };
+}
+
+export async function saveRunReport(reportPath: string, report: RunReport): Promise<RunReport> {
+  const parsed = runReportSchema.safeParse(report);
+  if (!parsed.success) {
+    throw new ExecutionError('Internal error: refusing to write an invalid run report', { cause: parsed.error });
+  }
+  await mkdir(path.dirname(reportPath), { recursive: true });
+  await writeFile(reportPath, `${JSON.stringify(parsed.data, null, 2)}\n`, 'utf8');
+  return parsed.data;
 }
 
 export function reportPathForDisplay(projectRoot: string, reportPath: string): string {

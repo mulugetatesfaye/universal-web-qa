@@ -1,6 +1,6 @@
 {
   "name": "@uwqa/project-detector",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Framework-independent project, route and capability detection for Universal Web QA.",
   "license": "Apache-2.0",

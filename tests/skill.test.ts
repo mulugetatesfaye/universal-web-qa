@@ -18,7 +18,7 @@ describe('Agent Skill package', () => {
   });
 
   it('ships the reference documents', async () => {
-    for (const reference of ['architecture.md', 'project-discovery.md', 'scanning.md', 'safety.md']) {
+    for (const reference of ['architecture.md', 'project-discovery.md', 'scanning.md', 'reporting.md', 'safety.md']) {
       await expect(access(path.join(skillDir, 'references', reference))).resolves.toBeUndefined();
     }
   });

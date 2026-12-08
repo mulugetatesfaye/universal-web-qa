@@ -10,6 +10,7 @@
     { "path": "../accessibility" },
     { "path": "../browser" },
     { "path": "../crawler" },
+    { "path": "../evidence" },
     { "path": "../schemas" },
     { "path": "../shared" }
   ]

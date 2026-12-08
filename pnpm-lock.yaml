@@ -212,12 +212,21 @@ importers:
       '@uwqa/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@uwqa/evidence':
+        specifier: workspace:*
+        version: link:../../packages/evidence
+      '@uwqa/findings':
+        specifier: workspace:*
+        version: link:../../packages/findings
       '@uwqa/project-detector':
         specifier: workspace:*
         version: link:../../packages/project-detector
       '@uwqa/providers':
         specifier: workspace:*
         version: link:../../packages/providers
+      '@uwqa/reporting':
+        specifier: workspace:*
+        version: link:../../packages/reporting
       '@uwqa/runner':
         specifier: workspace:*
         version: link:../../packages/runner
@@ -294,6 +303,24 @@ importers:
         specifier: workspace:*
         version: link:../shared
 
+  packages/evidence:
+    dependencies:
+      '@uwqa/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+      '@uwqa/shared':
+        specifier: workspace:*
+        version: link:../shared
+
+  packages/findings:
+    dependencies:
+      '@uwqa/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+      '@uwqa/shared':
+        specifier: workspace:*
+        version: link:../shared
+
   packages/project-detector:
     dependencies:
       '@uwqa/schemas':
@@ -312,6 +339,18 @@ importers:
         specifier: workspace:*
         version: link:../shared
 
+  packages/reporting:
+    dependencies:
+      '@uwqa/evidence':
+        specifier: workspace:*
+        version: link:../evidence
+      '@uwqa/findings':
+        specifier: workspace:*
+        version: link:../findings
+      '@uwqa/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+
   packages/runner:
     dependencies:
       '@uwqa/accessibility':
@@ -323,6 +362,9 @@ importers:
       '@uwqa/crawler':
         specifier: workspace:*
         version: link:../crawler
+      '@uwqa/evidence':
+        specifier: workspace:*
+        version: link:../evidence
       '@uwqa/schemas':
         specifier: workspace:*
         version: link:../schemas

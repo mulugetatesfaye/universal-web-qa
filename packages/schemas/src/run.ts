@@ -65,6 +65,15 @@ export const runReportSchema = z.strictObject({
       low: countSchema,
       informational: countSchema,
     }),
+    byPriority: z
+      .strictObject({
+        P0: countSchema,
+        P1: countSchema,
+        P2: countSchema,
+        P3: countSchema,
+        P4: countSchema,
+      })
+      .optional(),
   }),
   pages: z.array(pageRunReportSchema).max(10_000),
   findings: z.array(findingSchema).max(5_000),

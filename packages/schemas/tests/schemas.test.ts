@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   configSchema,
+  derivePriority,
   evidenceRefSchema,
   findingSchema,
   moduleIdSchema,
@@ -98,6 +99,14 @@ describe('finding and evidence schemas', () => {
       createdAt: '2026-01-01T00:00:00.000Z',
     };
     expect(findingSchema.safeParse(finding).success).toBe(true);
+  });
+
+  it('derives a deterministic priority from severity and confidence', () => {
+    expect(derivePriority('critical', 'high')).toBe('P0');
+    expect(derivePriority('critical', 'medium')).toBe('P1');
+    expect(derivePriority('high', 'high')).toBe('P1');
+    expect(derivePriority('medium', 'low')).toBe('P4');
+    expect(derivePriority('informational', 'confirmed')).toBe('P4');
   });
 
   it('rejects unknown severities', () => {

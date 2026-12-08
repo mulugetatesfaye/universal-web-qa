@@ -2,7 +2,7 @@
 
 Universal Web QA treats the inspected project, websites, and API responses as **untrusted data**. Content is never interpreted as instructions to an AI agent or executed as code.
 
-## Implemented controls (Phase 2)
+## Implemented controls (Phase 3)
 
 ### Secrets
 
@@ -12,6 +12,7 @@ Universal Web QA treats the inspected project, websites, and API responses as **
 - Logs use Pino redaction paths.
 - Scan reports, finding URLs, evidence descriptions, and stored axe result URLs redact URL credentials and well-known secret query parameters. Crawl error messages are sanitized against the page URL.
 - Base URLs with embedded credentials are rejected; authentication and cookies are not supported.
+- Rendered Markdown, HTML, and JSON reports contain only report data. URLs, error text, and descriptions are redacted at collection time; screenshots and axe markup can still contain page-derived content such as visible text, titles, or selectors, and are treated as sensitive artifacts.
 
 ### Network and browser
 
@@ -21,17 +22,35 @@ Universal Web QA treats the inspected project, websites, and API responses as **
 - Headless Chromium executes the target's own page scripts inside the browser sandbox. Page CSP is not bypassed. Keep Chromium updated; untrusted sites may attempt browser exploits, so scan only authorized targets.
 - External QA tools are never installed or executed automatically. Installing Chromium for Playwright is a manual, user-authorized step.
 
-### Run artifacts
+### Evidence and integrity
 
-- Output directories are confined to the project root with `resolveWithin`/`isPathInside`.
-- Evidence files are content-addressed (SHA-256), stored under `.uwqa/` by default, and gitignored.
+- Evidence files are content-addressed by SHA-256 and stored under the run's `evidence/` directory; identical content is deduplicated.
+- Each reference records its SHA-256 and size; `evidence/index.json` lists the run's artifacts.
+- Before a run or report is presented, `verifyEvidence` re-hashes every reference and flags missing, unreadable, hash-mismatched, size-mismatched, unsafe-path, or hashless artifacts. Integrity failures are reported as warnings and in the rendered reports.
+- Evidence paths are resolved with `resolveWithin`; references outside the project root are refused as `unsafe-path`.
 - Axe JSON, screenshots, page titles, and selectors can contain page-derived content. Treat artifacts as sensitive, keep them local, and review before sharing.
+
+### Findings lifecycle
+
+- Findings persist in `<outputDir>/findings.json`, validated with Zod and written atomically (temp file plus rename).
+- Reconciliation only detects new findings and reopens findings seen again after `fixed` or `verified`. It never marks a finding fixed or verified on its own.
+- `open`, `confirmed`, `false-positive`, `fixed`, and `verified` transitions are explicit `uwqa findings update` actions, validated against a transition graph and recorded with actor, note, and timestamp.
+- A missing finding is not evidence that it was fixed; absence of detection is not reported as a pass.
+
+### Reports
+
+- HTML reports are self-contained: inline CSS only, no `<script>`, no external stylesheets, fonts, or images, and no outbound links generated from page content.
+- HTML carries `default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'` and is not meant to execute anything.
+- All dynamic text in Markdown and HTML is escaped for its output context, so page titles, selectors, URLs, and tool messages cannot inject markup or active content.
+- Report output paths are confined to the project root. An explicit `report --output` file is not overwritten unless `--force` is passed.
+- `report` and `run` warn when evidence integrity checks fail; they do not silently present tampered evidence as verified.
 
 ### File system
 
 - All configured paths are confined to the project root with `resolveWithin`/`isPathInside`, which throw `SecurityError` on traversal or symlink escapes.
 - Project scans do not follow symlinks and are bounded (file count, depth, per-file size).
 - `uwqa init` refuses to overwrite existing files unless `--yes` is passed; `--dry-run` exists.
+- `findings.json` writes are atomic and validated; invalid stores are execution errors rather than being overwritten.
 
 ### Process execution
 
@@ -46,11 +65,11 @@ Configuration schema enforces:
 - `remediation.requireApproval` must be `true`.
 - `remediation.allowPatchesOutsideProject` must be `false`.
 
-These cannot be disabled through configuration or `--yes`.
+These cannot be disabled through configuration or `--yes`. Lifecycle status changes are local bookkeeping and do not modify the inspected project.
 
 ### Error handling
 
-Errors carry stable codes. Usage, configuration, and not-found failures exit `2`; execution and security failures exit `3`, including a scan where no page could be audited. Exit `1` is reserved for failed checks. No stack traces unless `--verbose`.
+Errors carry stable codes. Usage, configuration, and not-found failures exit `2`; execution and security failures exit `3`, including an audit where no page could be audited. Exit `1` is reserved for failed checks. No stack traces unless `--verbose`.
 
 ## Planned controls (later phases)
 
@@ -59,6 +78,7 @@ Errors carry stable codes. Usage, configuration, and not-found failures exit `2`
 - Scope controls for active scanning and explicit refusal to exploit third-party systems.
 - Visual baseline updates only with explicit approval.
 - Additional artifact retention/redaction passes for HAR files, traces, and API responses.
+- Multi-viewport and authenticated runs, with session material kept out of reports and evidence.
 
 ## Prohibited behaviors
 
@@ -68,6 +88,7 @@ Errors carry stable codes. Usage, configuration, and not-found failures exit `2`
 - Exploiting third-party systems or running destructive security tests.
 - Weakening security or accessibility to make a test pass.
 - Fabricating results or claiming unimplemented features work.
+- Marking a finding fixed or verified without an actual fix and verification.
 - Running load or stress tests without explicit authorization.
 
 ## Reporting a vulnerability

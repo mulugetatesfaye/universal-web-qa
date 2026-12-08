@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import type { BrowserPage } from '@uwqa/browser';
-import { findingSchema, type Finding, type Severity } from '@uwqa/schemas';
+import { derivePriority, findingSchema, type Finding, type Severity } from '@uwqa/schemas';
 import {
   CapabilityError,
   ExecutionError,
@@ -163,12 +163,14 @@ export function mapAxeViolationsToFindings(
       descriptionParts.push(`Examples: ${examples.join(' | ')}${extra}.`);
     }
 
+    const severity = severityForImpact(violation.impact);
     const candidate = {
       id: stableFindingId(options.pageUrl, violation.id),
       category: 'accessibility',
       title: truncateText(violation.help, 256),
       description: truncateText(descriptionParts.join(' '), MAX_DESCRIPTION_CHARS),
-      severity: severityForImpact(violation.impact),
+      severity,
+      priority: derivePriority(severity, 'high'),
       confidence: 'high' as const,
       status: 'open' as const,
       url: options.pageUrl,

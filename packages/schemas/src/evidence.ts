@@ -26,5 +26,13 @@ export const evidenceRefSchema = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 
+export const evidenceIndexSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  runId: z.string().min(1).max(64),
+  generatedAt: z.iso.datetime(),
+  entries: z.array(evidenceRefSchema).max(20_000),
+});
+
 export type EvidenceKind = z.infer<typeof evidenceKindSchema>;
 export type EvidenceRef = z.infer<typeof evidenceRefSchema>;
+export type EvidenceIndex = z.infer<typeof evidenceIndexSchema>;

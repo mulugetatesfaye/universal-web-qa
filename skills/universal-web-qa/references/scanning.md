@@ -1,6 +1,6 @@
 # Accessibility scanning
 
-`uwqa scan` is the only test-execution command in this build. It crawls an authorized, running site with headless Chromium and runs axe-core on each successfully loaded page at a single viewport.
+`uwqa scan` is the isolated test-execution command in this build. It crawls an authorized, running site with headless Chromium and runs axe-core on each successfully loaded page at a single viewport. `uwqa run` performs the same audit plus persistent finding reconciliation, evidence verification, and report rendering; see `reporting.md`.
 
 ## Prerequisites
 
@@ -54,14 +54,17 @@ Start small (`--max-pages 10 --max-depth 1`) before broadening a scan.
 <outputDir>/runs/<runId>/
   report.json
   evidence/
-    <hash>-axe.json
-    <hash>-screenshot.png
+    <sha256>.json
+    <sha256>.png
+    index.json
 ```
 
-- `report.json` is validated against `runReportSchema` (schemaVersion 1). It includes status, base URL, viewport, browser/axe versions, crawl limits, per-page results, findings, evidence references (project-relative path, SHA-256, size), and warnings.
-- Every audited page gets an axe-core JSON evidence file. Its `url` is redacted.
+- `report.json` is validated against `runReportSchema` (schemaVersion 1). It includes status, base URL, viewport, browser/axe versions, crawl limits, per-page results, findings, evidence references (project-relative path, SHA-256, size), warnings, and summary priority counts.
+- Every audited page gets an axe-core JSON evidence file. Its `url` is redacted. Evidence filenames are content hashes; identical content is stored once.
+- `evidence/index.json` lists the run's evidence references.
 - A viewport screenshot is captured only when violations exist.
 - Artifacts may still contain page titles, selectors, axe node markup, and visible page content in screenshots. Treat them as sensitive, keep them local, and do not commit them.
+- `uwqa scan` does not write `findings.json` or Markdown/HTML reports; use `uwqa run` for that.
 
 ## Interpreting results
 

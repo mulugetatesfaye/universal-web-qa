@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
@@ -105,6 +105,67 @@ describe.skipIf(!enabled)('real browser accessibility scan', () => {
       const evidencePath = path.join(projectDir, auditEvidence?.path ?? 'missing');
       const audit = await readFile(evidencePath, 'utf8');
       expect(audit.length).toBeGreaterThan(0);
+    },
+    120_000,
+  );
+
+  it(
+    'runs the full workflow with lifecycle state and rendered reports',
+    async () => {
+      const io = createStringIo();
+      const code = await runCli(
+        ['run', '--format', 'json', '--report-formats', 'json,markdown,html'],
+        { io, cwd: projectDir, env: {} },
+      );
+      expect(code, io.stderr).toBe(0);
+
+      const envelope = JSON.parse(io.stdout) as {
+        report: { runId: string; status: string; findings: Array<{ status: string }> };
+        lifecycle: { total: number; byStatus: Record<string, number> };
+        findingStore: string;
+        artifacts: Array<{ format: string; path: string }>;
+      };
+
+      expect(envelope.report.status).toBe('completed');
+      expect(envelope.report.findings.length).toBeGreaterThan(0);
+      expect(envelope.report.findings.every((finding) => finding.status === 'open')).toBe(true);
+      expect(envelope.lifecycle.total).toBeGreaterThan(0);
+      expect(envelope.lifecycle.byStatus.open).toBeGreaterThan(0);
+
+      expect(envelope.artifacts.map((artifact) => artifact.format)).toEqual(
+        expect.arrayContaining(['json', 'markdown', 'html']),
+      );
+      for (const artifact of envelope.artifacts) {
+        await expect(access(path.join(projectDir, artifact.path))).resolves.toBeUndefined();
+      }
+
+      const jsonArtifact = envelope.artifacts.find((artifact) => artifact.format === 'json');
+      const runDir = path.dirname(path.join(projectDir, jsonArtifact?.path ?? 'missing'));
+      await expect(access(path.join(runDir, 'evidence', 'index.json'))).resolves.toBeUndefined();
+
+      const markdown = await readFile(path.join(runDir, 'report.md'), 'utf8');
+      expect(markdown).toContain('Persistent finding lifecycle');
+      expect(markdown).toContain('## Evidence');
+
+      const html = await readFile(path.join(runDir, 'report.html'), 'utf8');
+      expect(html).toContain("default-src 'none'");
+      expect(html).not.toMatch(/<script/i);
+
+      const store = JSON.parse(
+        await readFile(path.join(projectDir, envelope.findingStore), 'utf8'),
+      ) as { findings: Array<{ firstSeenAt: string; lastSeenAt: string; occurrences: number }> };
+      expect(store.findings.length).toBeGreaterThan(0);
+      expect(store.findings.every((record) => record.occurrences === 1)).toBe(true);
+
+      const listIo = createStringIo();
+      const listCode = await runCli(['findings', 'list', '--format', 'json'], {
+        io: listIo,
+        cwd: projectDir,
+        env: {},
+      });
+      expect(listCode, listIo.stderr).toBe(0);
+      const listed = JSON.parse(listIo.stdout) as { findings: unknown[] };
+      expect(listed.findings.length).toBe(store.findings.length);
     },
     120_000,
   );

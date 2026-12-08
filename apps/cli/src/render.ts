@@ -1,4 +1,12 @@
-import type { ProjectProfile, RunReport, ToolStatus } from '@uwqa/schemas';
+import type { FindingRecord, FindingStore, ProjectProfile, RunReport, ToolStatus } from '@uwqa/schemas';
+import type { FindingLifecycleSummary } from '@uwqa/findings';
+import { truncateText } from '@uwqa/shared';
+
+export interface RunSummaryExtras {
+  lifecycle?: FindingLifecycleSummary;
+  findingStorePath?: string;
+  reports?: readonly { format: string; path: string }[];
+}
 
 export function renderProjectProfile(profile: ProjectProfile): string {
   const lines: string[] = [
@@ -38,7 +46,7 @@ export function renderProjectProfile(profile: ProjectProfile): string {
   return `${lines.join('\n')}\n`;
 }
 
-export function renderRunSummary(report: RunReport, reportPath: string): string {
+export function renderRunSummary(report: RunReport, reportPath: string, extras: RunSummaryExtras = {}): string {
   const { summary, crawl } = report;
   const lines: string[] = [
     `Run: ${report.runId}`,
@@ -51,6 +59,17 @@ export function renderRunSummary(report: RunReport, reportPath: string): string 
     `Evidence: ${report.evidence.length} artifact(s)`,
     `Report: ${reportPath}`,
   ];
+
+  if (extras.lifecycle !== undefined) {
+    const lifecycle = extras.lifecycle;
+    lines.push(
+      `Lifecycle: ${lifecycle.active} active, ${lifecycle.fixedPendingVerification} fixed awaiting verification, ${lifecycle.verified} verified, ${lifecycle.falsePositive} false positive`,
+    );
+  }
+  if (extras.findingStorePath !== undefined) lines.push(`Finding store: ${extras.findingStorePath}`);
+  if (extras.reports !== undefined && extras.reports.length > 0) {
+    lines.push(`Reports: ${extras.reports.map((entry) => `${entry.format} ${entry.path}`).join(', ')}`);
+  }
 
   if (report.warnings.length > 0) {
     lines.push('', 'Warnings:');
@@ -72,6 +91,46 @@ export function renderRunSummary(report: RunReport, reportPath: string): string 
     }
   }
 
+  return `${lines.join('\n')}\n`;
+}
+
+export function renderFindingTable(store: FindingStore): string {
+  const headers = ['ID', 'STATUS', 'SEVERITY', 'PRIORITY', 'OCC', 'TITLE', 'URL'];
+  const rows = store.findings.map((record) => [
+    record.finding.id,
+    record.finding.status,
+    record.finding.severity,
+    record.finding.priority ?? '-',
+    String(record.occurrences),
+    truncateText(record.finding.title, 60),
+    truncateText(record.finding.url ?? '-', 80),
+  ]);
+  const widths = headers.map((header, column) =>
+    Math.max(header.length, ...rows.map((row) => (row[column] ?? '').length)),
+  );
+  const renderRow = (cells: readonly string[]): string =>
+    cells.map((cell, column) => cell.padEnd(widths[column] ?? 0)).join('  ').trimEnd();
+
+  const separator = widths.map((width) => '-'.repeat(width)).join('  ');
+  return `${[renderRow(headers), separator, ...rows.map(renderRow)].join('\n')}\n`;
+}
+
+export function renderFindingRecord(record: FindingRecord): string {
+  const lines = [
+    `Finding: ${record.finding.id}`,
+    `Status: ${record.finding.status}`,
+    `Severity: ${record.finding.severity}${record.finding.priority === undefined ? '' : ` (${record.finding.priority})`}`,
+    `Title: ${record.finding.title}`,
+    `Occurrences: ${record.occurrences}`,
+    `First seen: ${record.firstSeenAt}`,
+    `Last seen: ${record.lastSeenAt}`,
+    'History:',
+  ];
+  for (const entry of record.history.slice(-10)) {
+    const from = entry.from === undefined ? '' : `${entry.from} -> `;
+    const note = entry.note === undefined ? '' : `: ${entry.note}`;
+    lines.push(`  ${entry.at} ${entry.action} ${from}${entry.to} (${entry.actor})${note}`);
+  }
   return `${lines.join('\n')}\n`;
 }
 

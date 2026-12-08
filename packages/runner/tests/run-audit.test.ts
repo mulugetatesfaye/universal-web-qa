@@ -70,12 +70,15 @@ describe('runAccessibilityAudit', () => {
     expect(result.report.pages.map((page) => page.url)).toEqual(['http://site.test/', 'http://site.test/about']);
     expect(result.report.pages[0]?.accessibility).toMatchObject({ audited: true, violations: 1 });
     expect(result.report.findings[0]?.tool).toEqual({ id: 'axe-core', version: '4.14.1' });
+    expect(result.report.findings[0]?.priority).toBe('P0');
+    expect(result.report.summary.byPriority).toEqual({ P0: 1, P1: 0, P2: 0, P3: 0, P4: 0 });
     expect(result.report.evidence).toHaveLength(3);
     expect(result.report.evidence.map((item) => item.kind).sort()).toEqual(['audit-json', 'audit-json', 'screenshot']);
 
     expect(existsSync(result.reportPath)).toBe(true);
     const stored = JSON.parse(await readFile(result.reportPath, 'utf8')) as unknown;
     expect(runReportSchema.safeParse(stored).success).toBe(true);
+    expect(existsSync(path.join(path.dirname(result.reportPath), 'evidence', 'index.json'))).toBe(true);
 
     for (const evidence of result.report.evidence) {
       expect(evidence.path).not.toContain('\\');

@@ -1,8 +1,11 @@
 import { Command, CommanderError } from 'commander';
 import { UWQA_VERSION, UwqaError, toErrorMessage } from '@uwqa/shared';
 import { runConfigCommand } from './commands/config.js';
+import { runFindingsListCommand, runFindingsUpdateCommand } from './commands/findings.js';
 import { runInitCommand } from './commands/init.js';
 import { runInspectCommand } from './commands/inspect.js';
+import { runReportCommand } from './commands/report.js';
+import { runRunCommand } from './commands/run.js';
 import { runScanCommand } from './commands/scan.js';
 import { runToolsCommand } from './commands/tools.js';
 import { ExitCode } from './exit-codes.js';
@@ -66,6 +69,124 @@ export function buildProgram(deps: CliDependencies): Command {
         await runScanCommand(deps, options);
       },
     );
+
+  program
+    .command('run')
+    .description('run the accessibility audit, reconcile findings, and render configured reports')
+    .option('--project <dir>', 'project directory (defaults to the current directory)')
+    .option('--config <path>', 'explicit configuration file')
+    .option('--base-url <url>', 'site URL to scan (defaults to project.baseUrl)')
+    .option('--viewport <label>', 'configured viewport label', 'desktop-1280')
+    .option('--max-pages <count>', 'maximum pages to crawl')
+    .option('--max-depth <depth>', 'maximum link depth')
+    .option('--output <dir>', 'report directory (defaults to reporting.outputDir)')
+    .option('--format <format>', 'console output: text or json', 'text')
+    .option('--report-formats <formats>', 'comma-separated report formats (json, markdown, html)')
+    .option('--verbose', 'enable debug logging')
+    .action(
+      async (options: {
+        project?: string;
+        config?: string;
+        baseUrl?: string;
+        viewport?: string;
+        maxPages?: string;
+        maxDepth?: string;
+        output?: string;
+        format?: string;
+        reportFormats?: string;
+        verbose?: boolean;
+      }) => {
+        await runRunCommand(deps, options);
+      },
+    );
+
+  program
+    .command('report [runId]')
+    .description('render a Markdown, HTML, or JSON report for a run (latest by default)')
+    .option('--project <dir>', 'project directory (defaults to the current directory)')
+    .option('--config <path>', 'explicit configuration file')
+    .option('--format <format>', 'report format: markdown, html, or json', 'markdown')
+    .option('--output <file>', 'write the report to a file inside the project')
+    .option('--output-dir <dir>', 'directory containing runs (defaults to reporting.outputDir)')
+    .option('--latest', 'select the most recently finished run')
+    .option('--stdout', 'print the report instead of writing a file')
+    .option('--force', 'overwrite an existing --output file')
+    .option('--verbose', 'enable debug logging')
+    .action(
+      async (
+        runId: string | undefined,
+        options: {
+          project?: string;
+          config?: string;
+          format?: string;
+          output?: string;
+          outputDir?: string;
+          latest?: boolean;
+          stdout?: boolean;
+          force?: boolean;
+          verbose?: boolean;
+        },
+      ) => {
+        await runReportCommand(deps, runId, options);
+      },
+    );
+
+  const findings = program
+    .command('findings')
+    .description('list and triage persisted findings');
+
+  findings
+    .command('list')
+    .description('list persisted findings')
+    .option('--project <dir>', 'project directory (defaults to the current directory)')
+    .option('--config <path>', 'explicit configuration file')
+    .option('--output-dir <dir>', 'directory containing findings.json (defaults to reporting.outputDir)')
+    .option('--status <status>', 'filter by lifecycle status')
+    .option('--format <format>', 'output format: text or json', 'text')
+    .option('--verbose', 'enable debug logging')
+    .action(
+      async (options: {
+        project?: string;
+        config?: string;
+        outputDir?: string;
+        status?: string;
+        format?: string;
+        verbose?: boolean;
+      }) => {
+        await runFindingsListCommand(deps, options);
+      },
+    );
+
+  findings
+    .command('update <id>')
+    .description('transition a finding to a new lifecycle status')
+    .option('--project <dir>', 'project directory (defaults to the current directory)')
+    .option('--config <path>', 'explicit configuration file')
+    .option('--output-dir <dir>', 'directory containing findings.json (defaults to reporting.outputDir)')
+    .option('--status <status>', 'new status: open, confirmed, false-positive, fixed, or verified')
+    .option('--note <text>', 'reason or verification note recorded in history')
+    .option('--format <format>', 'output format: text or json', 'text')
+    .option('--verbose', 'enable debug logging')
+    .action(
+      async (
+        id: string,
+        options: {
+          project?: string;
+          config?: string;
+          outputDir?: string;
+          status?: string;
+          note?: string;
+          format?: string;
+          verbose?: boolean;
+        },
+      ) => {
+        await runFindingsUpdateCommand(deps, id, options);
+      },
+    );
+
+  findings.action(() => {
+    findings.outputHelp();
+  });
 
   program
     .command('tools')

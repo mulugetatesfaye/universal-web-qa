@@ -18,6 +18,8 @@ Universal Web QA is licensed under Apache-2.0. All dependencies are free and ope
 
 Transitive dependency licenses are recorded in `pnpm-lock.yaml`. Run `pnpm licenses list` to produce a full inventory for a release.
 
+Markdown, HTML, and JSON report rendering uses only Node.js built-ins and project code: no template engine, CSS framework, or external asset is bundled. Reports embed no third-party scripts, styles, or fonts.
+
 Chromium is downloaded separately by Playwright (for example `pnpm exec playwright install chromium`) into the user's cache directory. It is not redistributed by this project; the downloaded browser carries its own BSD-style and third-party notices.
 
 ## External QA tools (detected, not bundled)

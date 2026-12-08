@@ -27,13 +27,13 @@ Every phase must leave the repository buildable, type-checked, and tested. Featu
 - [ ] HTML/SEO static checks (html-validate, metadata inspection)
 - [x] Structured run artifacts (JSON) validated by schemas
 
-## Phase 3 — Findings and reporting
+## Phase 3 — Findings and reporting (complete)
 
-- [ ] Finding lifecycle: open, confirmed, false-positive, fixed, verified
-- [ ] Evidence store with hashes and reproducible steps (partial: content-addressed axe JSON and screenshots exist)
-- [ ] Report renderers: Markdown, HTML, JSON
-- [ ] Severity/priority model and summary dashboards
-- [ ] CLI `run` and `report` commands
+- [x] Finding lifecycle: open, confirmed, false-positive, fixed, verified
+- [x] Evidence store with content hashes, per-run index, integrity verification, and reproducible finding steps
+- [x] Report renderers: Markdown, HTML, JSON
+- [x] Severity/priority model and summary dashboards
+- [x] CLI `run` and `report` commands, plus `findings list|update` for explicit triage
 
 ## Phase 4 — Performance, responsive, visual
 
@@ -64,7 +64,7 @@ Every phase must leave the repository buildable, type-checked, and tested. Featu
 - [ ] Load/stress testing (k6) behind explicit authorization
 - [ ] Distribution: npm packages, skill packaging, docs site
 
-## Known limitations (Phase 2 accessibility slice)
+## Known limitations (Phase 3)
 
 - Accessibility scans use one viewport per run and axe-core's automated rules only; `incomplete` results need manual review and a scan is not WCAG certification.
 - No authentication, cookies, or session support; credentialed base URLs are rejected.
@@ -73,5 +73,7 @@ Every phase must leave the repository buildable, type-checked, and tested. Featu
 - Browser installation is manual (`pnpm exec playwright install chromium`); missing browsers produce a capability error.
 - Project detection remains static heuristics; route inventories are explicitly incomplete.
 - `uwqa tools` reports availability but never installs or runs external tools.
-- Only JSON run artifacts exist; Markdown/HTML renderers, multi-module execution, and remediation are later phases.
+- Finding lifecycle transitions are explicit CLI actions; there is no automatic verification run, so `fixed` and `verified` reflect user-recorded judgment, not an automated regression proof.
+- Markdown and HTML are renderings of the canonical JSON report; there is no historical trend database beyond the current finding store and per-run artifacts.
+- Only accessibility execution is implemented; performance, responsive, visual, SEO, API, security, remediation, and MCP workflows are later phases.
 - Windows `.bat`/`.cmd` launchers cannot be probed without a shell and report as `missing`.

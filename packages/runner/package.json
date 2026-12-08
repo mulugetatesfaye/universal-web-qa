@@ -1,6 +1,6 @@
 {
   "name": "@uwqa/runner",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Orchestrates crawl, accessibility audit, evidence capture, and validated run reports.",
   "license": "Apache-2.0",
@@ -25,6 +25,7 @@
     "@uwqa/accessibility": "workspace:*",
     "@uwqa/browser": "workspace:*",
     "@uwqa/crawler": "workspace:*",
+    "@uwqa/evidence": "workspace:*",
     "@uwqa/schemas": "workspace:*",
     "@uwqa/shared": "workspace:*"
   }
