@@ -1,0 +1,28 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "composite": false,
+    "incremental": false,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@uwqa/shared": ["packages/shared/src/index.ts"],
+      "@uwqa/schemas": ["packages/schemas/src/index.ts"],
+      "@uwqa/config": ["packages/config/src/index.ts"],
+      "@uwqa/providers": ["packages/providers/src/index.ts"],
+      "@uwqa/project-detector": ["packages/project-detector/src/index.ts"],
+      "@uwqa/core": ["packages/core/src/index.ts"]
+    }
+  },
+  "include": [
+    "packages/*/tests/**/*.ts",
+    "apps/*/tests/**/*.ts",
+    "tests/**/*.ts",
+    "vitest.config.ts"
+  ]
+}

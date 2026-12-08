@@ -1,0 +1,166 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  createDefaultConfig,
+  deepMerge,
+  loadConfig,
+  migrateConfig,
+  validateConfig,
+} from '@uwqa/config';
+import { ConfigError } from '@uwqa/shared';
+
+const tempDirs: string[] = [];
+
+async function tempDir(): Promise<string> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'uwqa-config-'));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(async () => {
+  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+describe('deepMerge', () => {
+  it('merges nested objects and replaces arrays', () => {
+    const base = { a: 1, nested: { x: 1, y: 2 }, list: [1, 2, 3] };
+    const merged = deepMerge(base, { nested: { y: 3 }, list: [9] });
+    expect(merged).toEqual({ a: 1, nested: { x: 1, y: 3 }, list: [9] });
+  });
+
+  it('leaves the base value untouched when the override is undefined', () => {
+    expect(deepMerge({ a: 1 }, { a: undefined })).toEqual({ a: 1 });
+  });
+});
+
+describe('migrateConfig', () => {
+  it('reports current-version configurations as already migrated', () => {
+    const result = migrateConfig({ version: 1 });
+    expect(result.migrated).toBe(false);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('migrates legacy top-level keys to the version 1 shape', () => {
+    const result = migrateConfig({
+      baseUrl: 'https://example.test',
+      modules: { seo: true, ui: false },
+      outputDir: 'reports',
+      logLevel: 'debug',
+    });
+    expect(result.migrated).toBe(true);
+    expect(result.warnings.length).toBe(1);
+    expect(result.config.version).toBe(1);
+    expect(result.config.project).toEqual({ baseUrl: 'https://example.test' });
+    expect(result.config.modules).toEqual(['seo']);
+    expect(result.config.logging).toEqual({ level: 'debug' });
+    expect(result.config.reporting).toEqual({ outputDir: 'reports' });
+  });
+
+  it('rejects configurations from a newer version', () => {
+    expect(() => migrateConfig({ version: 99 })).toThrow(ConfigError);
+  });
+
+  it('rejects non-object configurations', () => {
+    expect(() => migrateConfig([])).toThrow(ConfigError);
+  });
+});
+
+describe('validateConfig', () => {
+  it('rejects unknown keys', () => {
+    const config = { ...createDefaultConfig(), bogus: true };
+    expect(() => validateConfig(config)).toThrow(ConfigError);
+  });
+
+  it('formats validation issues with their paths', () => {
+    try {
+      validateConfig({ ...createDefaultConfig(), logging: { level: 'loud' } });
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(ConfigError);
+      expect((error as Error).message).toContain('logging.level');
+    }
+  });
+});
+
+describe('loadConfig', () => {
+  it('returns defaults when no configuration file exists', async () => {
+    const dir = await tempDir();
+    const loaded = await loadConfig({ cwd: dir, env: {} });
+    expect(loaded.sourcePath).toBeUndefined();
+    expect(loaded.config).toEqual(createDefaultConfig());
+  });
+
+  it('merges partial JSON configuration over the defaults', async () => {
+    const dir = await tempDir();
+    await writeFile(
+      path.join(dir, 'uwqa.config.json'),
+      JSON.stringify({ version: 1, project: { root: '.' }, logging: { level: 'debug' } }),
+      'utf8',
+    );
+    const loaded = await loadConfig({ cwd: dir, env: {} });
+    expect(loaded.config.logging.level).toBe('debug');
+    expect(loaded.config.viewports).toHaveLength(6);
+    expect(loaded.sourcePath).toBe(path.join(dir, 'uwqa.config.json'));
+  });
+
+  it('loads JavaScript configuration modules', async () => {
+    const dir = await tempDir();
+    await writeFile(
+      path.join(dir, 'uwqa.config.mjs'),
+      'export default { version: 1, project: { root: "." }, logging: { level: "warn" } };\n',
+      'utf8',
+    );
+    const loaded = await loadConfig({ cwd: dir, env: {} });
+    expect(loaded.config.logging.level).toBe('warn');
+  });
+
+  it('applies environment overrides', async () => {
+    const dir = await tempDir();
+    const loaded = await loadConfig({
+      cwd: dir,
+      env: {
+        UWQA_LOG_LEVEL: 'error',
+        UWQA_MODULES: 'ui, seo',
+        UWQA_BASE_URL: 'https://example.test',
+      },
+    });
+    expect(loaded.config.logging.level).toBe('error');
+    expect(loaded.config.modules).toEqual(['ui', 'seo']);
+    expect(loaded.config.project.baseUrl).toBe('https://example.test');
+  });
+
+  it('rejects invalid environment overrides with a useful message', async () => {
+    const dir = await tempDir();
+    await expect(loadConfig({ cwd: dir, env: { UWQA_MODULES: 'not-a-module' } })).rejects.toThrow(
+      /Invalid configuration/,
+    );
+  });
+
+  it('migrates legacy configuration files and reports a warning', async () => {
+    const dir = await tempDir();
+    await writeFile(
+      path.join(dir, 'uwqa.config.json'),
+      JSON.stringify({ baseUrl: 'https://example.test', modules: { seo: true } }),
+      'utf8',
+    );
+    const loaded = await loadConfig({ cwd: dir, env: {} });
+    expect(loaded.warnings).toHaveLength(1);
+    expect(loaded.config.project.baseUrl).toBe('https://example.test');
+    expect(loaded.config.modules).toEqual(['seo']);
+  });
+
+  it('reports invalid JSON with the file path', async () => {
+    const dir = await tempDir();
+    await writeFile(path.join(dir, 'uwqa.config.json'), '{oops', 'utf8');
+    await expect(loadConfig({ cwd: dir, env: {} })).rejects.toThrow(/not valid JSON/);
+  });
+
+  it('errors when an explicit configuration path does not exist', async () => {
+    const dir = await tempDir();
+    await expect(loadConfig({ cwd: dir, env: {}, configPath: 'missing.json' })).rejects.toThrow(
+      /Configuration file not found/,
+    );
+  });
+});

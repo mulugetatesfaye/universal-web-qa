@@ -1,0 +1,29 @@
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'vitest/config';
+
+function packageEntry(name: string): string {
+  return fileURLToPath(new URL(`./packages/${name}/src/index.ts`, import.meta.url));
+}
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      '@uwqa/shared': packageEntry('shared'),
+      '@uwqa/schemas': packageEntry('schemas'),
+      '@uwqa/config': packageEntry('config'),
+      '@uwqa/providers': packageEntry('providers'),
+      '@uwqa/project-detector': packageEntry('project-detector'),
+      '@uwqa/core': packageEntry('core'),
+    },
+  },
+  test: {
+    environment: 'node',
+    include: [
+      'packages/*/tests/**/*.test.ts',
+      'apps/*/tests/**/*.test.ts',
+      'tests/**/*.test.ts',
+    ],
+    testTimeout: 20_000,
+    hookTimeout: 20_000,
+  },
+});

@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/.tsbuildinfo"
+  },
+  "include": ["src"],
+  "references": [
+    { "path": "../../packages/shared" },
+    { "path": "../../packages/schemas" },
+    { "path": "../../packages/config" },
+    { "path": "../../packages/providers" },
+    { "path": "../../packages/project-detector" },
+    { "path": "../../packages/core" }
+  ]
+}

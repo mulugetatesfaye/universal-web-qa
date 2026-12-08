@@ -1,0 +1,79 @@
+import { z } from 'zod';
+
+export const CONFIG_VERSION = 1;
+
+export const MODULE_IDS = [
+  'functional',
+  'ui',
+  'responsive',
+  'accessibility',
+  'performance',
+  'seo',
+  'security',
+  'api',
+  'compatibility',
+] as const;
+
+export const moduleIdSchema = z.enum(MODULE_IDS);
+
+export const logLevelSchema = z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent']);
+
+export const reportFormatSchema = z.enum(['json', 'markdown', 'html']);
+
+export const viewportSchema = z.strictObject({
+  label: z.string().min(1).max(64),
+  width: z.number().int().min(240).max(7680),
+  height: z.number().int().min(240).max(4320),
+});
+
+const httpUrlSchema = z.url().refine((value) => {
+  try {
+    const protocol = new URL(value).protocol;
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+}, { message: 'must be an http(s) URL' });
+
+export const configSchema = z.strictObject({
+  version: z.literal(CONFIG_VERSION),
+  project: z.strictObject({
+    root: z.string().min(1),
+    name: z.string().min(1).max(128).optional(),
+    baseUrl: httpUrlSchema.optional(),
+  }),
+  modules: z.array(moduleIdSchema).min(1),
+  crawl: z.strictObject({
+    enabled: z.boolean(),
+    maxPages: z.number().int().min(1).max(10_000),
+    maxDepth: z.number().int().min(0).max(20),
+    pageTimeoutMs: z.number().int().min(1_000).max(120_000),
+    excludePatterns: z.array(z.string().min(1).max(512)),
+    allowExternalDomains: z.array(z.string().min(1).max(253)),
+  }),
+  viewports: z.array(viewportSchema).min(1).max(32),
+  security: z.strictObject({
+    passiveOnly: z.boolean(),
+    allowActiveScanning: z.boolean(),
+    allowDestructiveTests: z.boolean(),
+    allowLoadTests: z.boolean(),
+    allowedScanTargets: z.array(httpUrlSchema),
+  }),
+  logging: z.strictObject({
+    level: logLevelSchema,
+  }),
+  reporting: z.strictObject({
+    outputDir: z.string().min(1).max(1024),
+    formats: z.array(reportFormatSchema).min(1),
+  }),
+  remediation: z.strictObject({
+    requireApproval: z.literal(true),
+    allowPatchesOutsideProject: z.literal(false),
+  }),
+});
+
+export type ModuleId = z.infer<typeof moduleIdSchema>;
+export type LogLevel = z.infer<typeof logLevelSchema>;
+export type ReportFormat = z.infer<typeof reportFormatSchema>;
+export type Viewport = z.infer<typeof viewportSchema>;
+export type UwqaConfig = z.infer<typeof configSchema>;

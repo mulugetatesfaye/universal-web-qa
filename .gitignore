@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.uwqa/
+.DS_Store
+Thumbs.db
+*.log
+
+# Never commit real environment files; example files are tracked.
+.env
+.env.local
+.env.*.local
