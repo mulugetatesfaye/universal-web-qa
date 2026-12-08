@@ -20,6 +20,7 @@ export interface CrawlPageRecord {
   depth: number;
   httpStatus?: number;
   title?: string;
+  headers?: Readonly<Record<string, string>>;
   links: string[];
   loadTimeMs: number;
   error?: string;
@@ -134,6 +135,7 @@ export async function crawlSite(session: BrowserSession, options: CrawlOptions):
         record.httpStatus = navigation.status;
         if (navigation.status >= 400) record.error = `HTTP ${navigation.status}`;
       }
+      if (navigation.headers !== undefined) record.headers = navigation.headers;
 
       const finalNormalized = normalizeCrawlUrl(navigation.url);
       if (finalNormalized !== undefined && finalNormalized !== current.url) {

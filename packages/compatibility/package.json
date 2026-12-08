@@ -1,6 +1,6 @@
 {
   "name": "@uwqa/compatibility",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Cross-browser matrix result mapping for Universal Web QA.",
   "license": "Apache-2.0",

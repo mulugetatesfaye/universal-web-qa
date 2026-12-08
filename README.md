@@ -8,7 +8,7 @@ It is delivered in three forms:
 2. **MCP server** — planned; will expose the same capabilities as tools.
 3. **CLI** — `uwqa`, the reference implementation.
 
-> **Status: Phase 4 quality modules complete.** Implemented: static project inspection, tool detection, configuration, a Playwright browser provider (Chromium, Firefox, and WebKit), a bounded same-origin crawler, axe-core accessibility checks, Lighthouse performance budgets (optional dependency), multi-viewport responsive checks, approval-gated visual regression baselines with dependency-free PNG comparison, a cross-browser compatibility matrix, content-addressed evidence with integrity verification, a persistent five-state finding lifecycle, an evidence-backed priority model, schema-validated JSON run reports, Markdown/HTML/JSON renderers, and the `run`, `report`, `findings`, and `visual approve` commands. Other test modules (functional, SEO, security, API), remediation, and the MCP server are later phases. Nothing in this repository fabricates results: unimplemented or unavailable capabilities report as unavailable.
+> **Status: Phase 5 security and API checks complete.** Implemented: static project inspection, tool detection, configuration, a Playwright browser provider (Chromium, Firefox, and WebKit), a bounded same-origin crawler, axe-core accessibility checks, Lighthouse performance budgets (optional dependency), multi-viewport responsive checks, approval-gated visual regression baselines with dependency-free PNG comparison, a cross-browser compatibility matrix, passive security checks, non-destructive OpenAPI/Swagger API contract checks, detection-only Semgrep/ZAP/Trivy status, content-addressed evidence with integrity verification, a persistent five-state finding lifecycle, an evidence-backed priority model, schema-validated JSON run reports, Markdown/HTML/JSON renderers, and the `run`, `report`, `findings`, and `visual approve` commands. Active security scanning is **not implemented** and is never performed. Functional checks, SEO checks, remediation, and the MCP server are later phases. Nothing in this repository fabricates results: unimplemented or unavailable capabilities report as unavailable.
 
 ## Requirements
 
@@ -53,7 +53,7 @@ UWQA_BROWSER_TESTS=1 corepack pnpm exec vitest run tests/integration/scan-browse
 | `uwqa tools` | Detect external QA tools (Playwright, axe-core, Lighthouse, Vitest, pa11y, html-validate, ZAP, Semgrep, k6, Trivy). Read-only; never installs anything. Supports `--format json`, `--only <ids>`, `--timeout <ms>`. |
 | `uwqa config` | Print the resolved configuration with secrets redacted. |
 | `uwqa scan` | Crawl a running site and run axe-core accessibility checks at one viewport. Writes `report.json` only. Flags: `--base-url`, `--viewport <label>`, `--max-pages`, `--max-depth`, `--output <dir>`, `--format text\|json`, `--project`, `--config`, `--verbose`. |
-| `uwqa run` | Full audit workflow for enabled modules: crawl, accessibility, responsive, performance, visual, and compatibility checks; evidence; persistent finding reconciliation; integrity verification; and configured report rendering. Flags include `--viewports <labels>`, `--browsers <engines>`, and `--report-formats json,markdown,html`. |
+| `uwqa run` | Full audit workflow for enabled modules: crawl, accessibility, responsive, performance, visual, compatibility, passive security, and API contract checks; evidence; persistent finding reconciliation; integrity verification; and configured report rendering. Flags include `--viewports <labels>`, `--browsers <engines>`, and `--report-formats json,markdown,html`. |
 | `uwqa report [runId]` | Render a run as Markdown (default), HTML, or JSON. Selects the latest valid run when no id is given. Flags: `--latest`, `--stdout`, `--output <file>`, `--force`, `--output-dir <dir>`. |
 | `uwqa findings list` | List persisted findings, optionally filtered by lifecycle status; text or JSON. |
 | `uwqa findings update <id>` | Explicitly transition a finding's lifecycle status and record an optional note. |
@@ -158,6 +158,36 @@ node apps/cli/dist/index.js visual approve <runId> --confirm
 
 `--viewports <labels>` overrides both responsive and visual viewport lists for a run; `--browsers <engines>` overrides the compatibility matrix (accepted values: `chromium`, `firefox`, `webkit`).
 
+### Passive security and API contract checks
+
+These checks are enabled per module and configured explicitly.
+
+```json
+{
+  "modules": ["accessibility", "security", "api"],
+  "security": {
+    "enabled": true,
+    "passiveOnly": true,
+    "allowActiveScanning": false,
+    "allowDestructiveTests": false,
+    "allowLoadTests": false,
+    "allowedScanTargets": [],
+    "maxPages": 100,
+    "detectTools": true
+  },
+  "api": {
+    "enabled": true,
+    "specPath": "openapi.json",
+    "maxOperations": 25,
+    "timeoutMs": 10000
+  }
+}
+```
+
+- **Passive security** inspects the navigation response headers and the loaded page DOM during the normal crawl: CSP (header or meta), HSTS on HTTPS, frame protection, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, HTTPS mixed content, and insecure form actions. Findings use `fnd_sec_*` IDs and evidence is written only for pages with issues. No active scanning, fuzzing, exploitation, or authentication testing is performed.
+- **Tool detection** records Semgrep, ZAP, and Trivy availability as `detection-only`. The tools are not executed and their results are not included. `security.allowActiveScanning` exists only as a schema-gated configuration switch; active scanning is not implemented, and a run warns if it is requested.
+- **API contract checks** read a local JSON OpenAPI 3.x or Swagger 2.0 document and send only same-origin `GET`/`HEAD` requests without credentials, request bodies, redirect following, path substitutions, or required parameters. Operations with path parameters, required query/header/cookie parameters, authentication, `$ref` parameters, or no documented responses are skipped and counted. Responses are compared for status and content type only; bodies are not validated. Findings use `fnd_api_*` IDs and evidence stores the sanitized operation outcomes.
+
 ### Artifacts
 
 ```
@@ -176,7 +206,7 @@ node apps/cli/dist/index.js visual approve <runId> --confirm
   images/<key>.png
 ```
 
-The report records the run status, base URL, viewport, browser and axe versions, crawl limits, per-page results, findings, evidence (path, SHA-256, size), warnings, and evidence index, plus optional `performance`, `responsive`, `visual`, and `compatibility` sections. Evidence file names are content hashes, so identical artifacts are stored once. Artifacts can contain page titles, selectors, page markup in axe JSON, and screenshots: treat them as sensitive, keep them local, and do not commit them. Baselines are project assets and are meant to be reviewed and committed deliberately; `.uwqa/` is gitignored by default.
+The report records the run status, base URL, viewport, browser and axe versions, crawl limits, per-page results, findings, evidence (path, SHA-256, size), warnings, and evidence index, plus optional `performance`, `responsive`, `visual`, `compatibility`, `security`, and `api` sections. Evidence file names are content hashes, so identical artifacts are stored once. Artifacts can contain page titles, selectors, page markup in axe JSON, and screenshots: treat them as sensitive, keep them local, and do not commit them. Baselines are project assets and are meant to be reviewed and committed deliberately; `.uwqa/` is gitignored by default.
 
 HTML reports are self-contained: inline CSS only, no scripts, no external assets, and a `default-src 'none'` CSP with inline-style and `data:` image allowances. Markdown and HTML escape all dynamic page and tool text.
 
@@ -188,13 +218,14 @@ HTML reports are self-contained: inline CSS only, no scripts, no external assets
 {
   "version": 1,
   "project": { "root": ".", "baseUrl": "http://localhost:3000" },
-  "modules": ["accessibility", "responsive", "performance", "ui", "compatibility"],
+  "modules": ["accessibility", "security", "responsive", "performance", "ui", "compatibility", "api"],
   "crawl": { "maxPages": 50, "maxDepth": 4, "pageTimeoutMs": 30000 },
   "performance": { "enabled": false, "formFactor": "mobile", "budgets": { "performanceScore": 90 } },
   "responsive": { "enabled": false, "viewports": ["mobile-360", "tablet-768", "desktop-1280"] },
   "visual": { "enabled": false, "baselineDir": ".uwqa/visual-baselines", "viewports": ["mobile-360", "desktop-1280"], "threshold": 0.01 },
   "compatibility": { "enabled": false, "browsers": ["chromium", "firefox", "webkit"] },
-  "security": { "passiveOnly": true },
+  "security": { "enabled": true, "passiveOnly": true, "allowActiveScanning": false, "allowDestructiveTests": false, "allowLoadTests": false, "allowedScanTargets": [], "maxPages": 100, "detectTools": true },
+  "api": { "enabled": false, "maxOperations": 25, "timeoutMs": 10000 },
   "reporting": { "outputDir": ".uwqa/reports", "formats": ["json", "markdown", "html"] }
 }
 ```
@@ -206,7 +237,7 @@ Approval invariants are enforced by the schema: `remediation.requireApproval` mu
 ## Safety model
 
 - Website content, HTML, API responses, and tool output are **untrusted data**, never instructions. Reports reproduce this content escaped, never execute it.
-- Scanning is passive: HTTP navigation, in-page accessibility and responsive analysis, screenshots, and optional lab Lighthouse measurement. No active security scanning, load testing, or destructive requests.
+- Scanning is passive: HTTP navigation, response-header and DOM security inspection, in-page accessibility and responsive analysis, screenshots, optional lab Lighthouse measurement, and non-destructive GET/HEAD API contract checks. No active security scanning, exploitation, load testing, destructive requests, or credential use.
 - Only user-provided targets are crawled; credentials in URLs are rejected and authentication/cookies are not supported.
 - Page CSP is preserved; the browser context does not bypass it.
 - Secret values are never printed; URL credentials and well-known secret query parameters are redacted from the report, findings, and evidence descriptions.
@@ -239,6 +270,8 @@ packages/performance     optional Lighthouse runner, budget evaluation, findings
 packages/responsive      multi-viewport overflow and viewport-meta probes, findings
 packages/visual          PNG decoding/comparison, baseline manifest, approval-gated writes
 packages/compatibility   cross-browser matrix orchestration support and findings
+packages/security        passive header/DOM checks, security findings, detection-only integrations
+packages/api             OpenAPI/Swagger parsing, safe GET/HEAD contract checks, API findings
 packages/evidence        content-addressed evidence store and integrity verification
 packages/findings        persistent finding lifecycle store and reconciliation
 packages/reporting       Markdown, HTML, and JSON report renderers

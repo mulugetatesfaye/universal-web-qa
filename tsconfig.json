@@ -8,6 +8,9 @@
       "path": "./packages/accessibility"
     },
     {
+      "path": "./packages/api"
+    },
+    {
       "path": "./packages/browser"
     },
     {
@@ -48,6 +51,9 @@
     },
     {
       "path": "./packages/schemas"
+    },
+    {
+      "path": "./packages/security"
     },
     {
       "path": "./packages/shared"

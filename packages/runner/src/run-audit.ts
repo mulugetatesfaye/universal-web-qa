@@ -9,12 +9,22 @@ import type {
 import {
   derivePriority,
   runReportSchema,
+  type ApiReport,
   type EvidenceRef,
   type Finding,
   type PageRunReport,
   type RunReport,
+  type SecurityPageResult,
 } from '@uwqa/schemas';
 import type { LighthouseRunner } from '@uwqa/performance';
+import {
+  createSecurityReport,
+  evaluateSecurityPage,
+  probeSecurityPage,
+  type SecurityDomProbe,
+  type SecurityIntegrationInput,
+} from '@uwqa/security';
+import { mapApiFailuresToFindings, runApiContractChecks } from '@uwqa/api';
 import {
   runCompatibilityPass,
   runPerformancePass,
@@ -83,6 +93,19 @@ export interface CompatibilityModuleOptions {
   browsers: readonly BrowserEngine[];
 }
 
+export interface SecurityModuleOptions {
+  passiveOnly: boolean;
+  maxPages: number;
+  integrations?: readonly SecurityIntegrationInput[];
+}
+
+export interface ApiModuleOptions {
+  specPath: string;
+  maxOperations: number;
+  timeoutMs: number;
+  fetchImpl?: typeof fetch;
+}
+
 export interface AccessibilityAuditOptions {
   projectRoot: string;
   outputDir: string;
@@ -97,6 +120,8 @@ export interface AccessibilityAuditOptions {
   performance?: PerformanceModuleOptions;
   visual?: VisualModuleOptions;
   compatibility?: CompatibilityModuleOptions;
+  security?: SecurityModuleOptions;
+  api?: ApiModuleOptions;
   signal?: AbortSignal;
   now?: () => Date;
 }
@@ -182,8 +207,15 @@ export async function runAccessibilityAudit(options: AccessibilityAuditOptions):
     },
   };
   const audits = new Map<string, PageAccessibilityState>();
+  const securityPages: SecurityPageResult[] = [];
+  let securityTruncated = false;
   if (!accessibility) {
     addWarning('The accessibility module was disabled; no accessibility audit was performed.');
+  }
+  if (options.security !== undefined && !options.security.passiveOnly) {
+    addWarning(
+      'Active security scanning is not implemented; only passive security checks were performed regardless of configuration.',
+    );
   }
 
   let crawlPages: CrawlPageRecord[] = [];
@@ -202,8 +234,7 @@ export async function runAccessibilityAudit(options: AccessibilityAuditOptions):
         const pageUrl = redactUrlCredentials(pageRecord.url);
         const state: PageAccessibilityState = { audited: false, violations: 0, incomplete: 0 };
         audits.set(pageRecord.url, state);
-        if (bundle === undefined) return;
-
+        if (bundle !== undefined) {
         try {
           const audit = await runAxeOnPage(browserPage, bundle);
           state.audited = true;
@@ -255,6 +286,82 @@ export async function runAccessibilityAudit(options: AccessibilityAuditOptions):
         } catch (error) {
           state.error = truncateText(toErrorMessage(error), MAX_ACCESSIBILITY_ERROR_CHARS);
           addWarning(`Accessibility check failed for ${pageUrl}: ${state.error}`);
+        }
+        }
+
+        if (options.security !== undefined) {
+          const effectiveUrl = pageRecord.finalUrl ?? pageRecord.url;
+          if (securityPages.length >= options.security.maxPages) {
+            securityTruncated = true;
+          } else {
+            const observationUrl = redactUrlCredentials(effectiveUrl);
+            const protocol = new URL(effectiveUrl).protocol === 'https:' ? 'https:' : 'http:';
+            let probe: SecurityDomProbe = { metaCsp: false, mixedContent: [], forms: [] };
+            let probeError: string | undefined;
+            try {
+              probe = await probeSecurityPage(browserPage);
+            } catch (error) {
+              probeError = truncateText(
+                sanitizePageError(error, effectiveUrl, observationUrl),
+                MAX_ACCESSIBILITY_ERROR_CHARS,
+              );
+              addWarning(`Passive security probe failed for ${observationUrl}: ${truncateText(probeError, MAX_WARNING_DETAIL_CHARS)}`);
+            }
+
+            const observation = {
+              url: observationUrl,
+              protocol,
+              headers: pageRecord.headers ?? {},
+              probe,
+              ...(probeError === undefined ? {} : { probeError }),
+            } as const;
+
+            try {
+              const preliminary = evaluateSecurityPage(observation, { now });
+              let evidenceIds: string[] = [];
+              if (preliminary.hasIssues) {
+                try {
+                  const evidenceRef = await evidenceStore.write({
+                    contents: JSON.stringify(
+                      {
+                        url: preliminary.result.url,
+                        headers: preliminary.result.headers,
+                        mixedContent: preliminary.result.mixedContent,
+                        insecureForms: preliminary.result.insecureForms,
+                        ...(preliminary.result.error === undefined ? {} : { error: preliminary.result.error }),
+                      },
+                      null,
+                      2,
+                    ),
+                    kind: 'json',
+                    extension: 'json',
+                    description: `Passive security observations for ${observationUrl}`,
+                    now,
+                  });
+                  if (!evidence.some((item) => item.id === evidenceRef.id)) evidence.push(evidenceRef);
+                  evidenceIds = [evidenceRef.id];
+                } catch (error) {
+                  addWarning(
+                    `Could not write security evidence for ${observationUrl}: ${truncateText(toErrorMessage(error), MAX_WARNING_DETAIL_CHARS)}`,
+                  );
+                }
+              }
+
+              const evaluated = evaluateSecurityPage(observation, { evidenceIds, now });
+              for (const finding of evaluated.findings) {
+                if (findings.length >= MAX_FINDINGS) {
+                  addWarning(`Finding limit ${MAX_FINDINGS} reached; additional findings were not recorded`);
+                  break;
+                }
+                findings.push(finding);
+              }
+              securityPages.push(evaluated.result);
+            } catch (error) {
+              addWarning(
+                `Passive security check failed for ${observationUrl}: ${truncateText(toErrorMessage(error), MAX_WARNING_DETAIL_CHARS)}`,
+              );
+            }
+          }
         }
 
         audits.set(pageRecord.url, state);
@@ -327,6 +434,77 @@ export async function runAccessibilityAudit(options: AccessibilityAuditOptions):
           runPerformancePass(phaseContext, options.performance as PerformanceModuleOptions),
         );
 
+  const api: ApiReport | undefined =
+    options.api === undefined
+      ? undefined
+      : await runPhase('API', async () => {
+          const checked = await runApiContractChecks({
+            projectRoot: options.projectRoot,
+            specPath: options.api!.specPath,
+            baseUrl,
+            maxOperations: options.api!.maxOperations,
+            timeoutMs: options.api!.timeoutMs,
+            ...(options.api!.fetchImpl === undefined ? {} : { fetchImpl: options.api!.fetchImpl }),
+          });
+          for (const warning of checked.warnings) addWarning(warning);
+
+          let evidenceIds: string[] = [];
+          if (checked.report.operations.length > 0) {
+            try {
+              const evidenceRef = await evidenceStore.write({
+                contents: JSON.stringify(
+                  {
+                    specPath: checked.report.specPath,
+                    baseUrl: checked.report.baseUrl,
+                    operations: checked.report.operations,
+                    failures: checked.failures,
+                  },
+                  null,
+                  2,
+                ),
+                kind: 'audit-json',
+                extension: 'json',
+                description: `API contract checks for ${checked.report.specPath}`,
+                now,
+              });
+              if (!evidence.some((item) => item.id === evidenceRef.id)) evidence.push(evidenceRef);
+              evidenceIds = [evidenceRef.id];
+            } catch (error) {
+              addWarning(
+                `Could not write API evidence: ${truncateText(toErrorMessage(error), MAX_WARNING_DETAIL_CHARS)}`,
+              );
+            }
+          }
+
+          for (const finding of mapApiFailuresToFindings(checked.failures, { evidenceIds, now })) {
+            if (findings.length >= MAX_FINDINGS) {
+              addWarning(`Finding limit ${MAX_FINDINGS} reached; additional findings were not recorded`);
+              break;
+            }
+            findings.push(finding);
+          }
+          return checked.report;
+        });
+
+  const security =
+    options.security === undefined
+      ? undefined
+      : createSecurityReport({
+          pages: securityPages,
+          truncated: securityTruncated,
+          ...(options.security.integrations === undefined ? {} : { integrations: options.security.integrations }),
+        });
+  if (options.security !== undefined) {
+    if (securityPages.length === 0) {
+      addWarning('Passive security checks had no successfully loaded page to inspect.');
+    }
+    if (securityTruncated) {
+      addWarning(
+        `Security page limit ${options.security.maxPages} reached; additional pages were not inspected.`,
+      );
+    }
+  }
+
   const pages: PageRunReport[] = crawlPages.map((page) => {
     const state = audits.get(page.url) ?? { audited: false, violations: 0, incomplete: 0 };
     return {
@@ -371,6 +549,8 @@ export async function runAccessibilityAudit(options: AccessibilityAuditOptions):
     ...(visual === undefined ? {} : { visual }),
     ...(compatibility === undefined ? {} : { compatibility }),
     ...(performance === undefined ? {} : { performance }),
+    ...(security === undefined ? {} : { security }),
+    ...(api === undefined ? {} : { api }),
     crawl: {
       maxPages: options.crawl.maxPages,
       maxDepth: options.crawl.maxDepth,

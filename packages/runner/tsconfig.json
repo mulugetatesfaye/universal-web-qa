@@ -13,6 +13,9 @@
       "path": "../accessibility"
     },
     {
+      "path": "../api"
+    },
+    {
       "path": "../browser"
     },
     {
@@ -32,6 +35,9 @@
     },
     {
       "path": "../schemas"
+    },
+    {
+      "path": "../security"
     },
     {
       "path": "../shared"

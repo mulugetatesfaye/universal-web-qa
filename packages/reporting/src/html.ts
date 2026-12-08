@@ -108,7 +108,9 @@ function hasModuleResults(report: ReportRenderOptions['report']): boolean {
   return (
     (report.performance?.pages.length ?? 0) > 0 ||
     (report.responsive?.pages.length ?? 0) > 0 ||
-    (report.visual?.captures.length ?? 0) > 0
+    (report.visual?.captures.length ?? 0) > 0 ||
+    (report.security?.checked ?? 0) > 0 ||
+    (report.api?.checked ?? 0) > 0
   );
 }
 
@@ -382,6 +384,78 @@ export function renderHtmlReport(options: ReportRenderOptions): string {
     )}${note}</section>`);
   }
 
+  if (report.security !== undefined) {
+    const security = report.security;
+    const summary = `<div class="panel"><p><strong>Status:</strong> ${escapeHtml(security.status)} · <strong>Mode:</strong> passive only · <strong>Active scanning:</strong> not run · <strong>Pages checked:</strong> ${security.checked} · <strong>Pages with issues:</strong> ${security.pagesWithIssues}${security.truncated ? ' · page limit reached' : ''}</p></div>`;
+    const body =
+      security.pages.length === 0
+        ? '<p class="empty">No pages were inspected for passive security issues.</p>'
+        : renderTable(
+            'Passive security checks by page',
+            ['URL', 'CSP', 'HSTS', 'X-Content-Type-Options', 'Frame protection', 'Referrer-Policy', 'Permissions-Policy', 'Mixed content', 'Insecure forms', 'Evidence', 'Error'],
+            security.pages.map((page) => [
+              code(page.url),
+              escapeHtml(page.headers.contentSecurityPolicy),
+              escapeHtml(page.headers.strictTransportSecurity),
+              escapeHtml(page.headers.xContentTypeOptions),
+              escapeHtml(page.headers.frameProtection),
+              escapeHtml(page.headers.referrerPolicy),
+              escapeHtml(page.headers.permissionsPolicy),
+              String(page.mixedContent.length),
+              String(page.insecureForms.length),
+              page.evidenceId === undefined ? '' : code(page.evidenceId),
+              escapeHtml(page.error ?? ''),
+            ]),
+          );
+    const integrations =
+      security.integrations.length === 0
+        ? '<p class="empty">No external security tool detection was recorded for this run.</p>'
+        : `<h3>Detection-only security integrations</h3>${renderTable(
+            'Security tool detection',
+            ['Tool', 'Detection status', 'Version', 'Mode'],
+            security.integrations.map((tool) => [
+              escapeHtml(tool.name),
+              escapeHtml(tool.status),
+              escapeHtml(tool.version ?? 'not recorded'),
+              escapeHtml(tool.mode),
+            ]),
+          )}<p class="muted">Availability detection only: Semgrep, ZAP, and Trivy were not executed, and no active scanning was performed.</p>`;
+    sections.push(`<section><h2>Passive security checks</h2>${summary}${body}${integrations}</section>`);
+  }
+
+  if (report.api !== undefined) {
+    const api = report.api;
+    const summary = `<div class="panel"><p><strong>Status:</strong> ${escapeHtml(api.status)} · <strong>Spec:</strong> ${code(api.specPath)}${api.specVersion === undefined ? '' : ` (${escapeHtml(api.specVersion)})`} · <strong>Base URL:</strong> ${escapeHtml(api.baseUrl)}</p><p><strong>Operations in spec:</strong> ${api.operationsInSpec} · <strong>GET/HEAD operations:</strong> ${api.getHeadOperations} · <strong>Checked:</strong> ${api.checked} · <strong>Passed:</strong> ${api.passed} · <strong>Failed:</strong> ${api.failed} · <strong>Skipped:</strong> ${api.skipped}</p>${
+      api.unavailableReason === undefined ? '' : `<p class="muted">Unavailable: ${escapeHtml(api.unavailableReason)}</p>`
+    }</div>`;
+    const skipReasons =
+      api.skipReasons.length === 0
+        ? ''
+        : renderTable(
+            'Skipped API operations',
+            ['Skip reason', 'Count'],
+            api.skipReasons.map((entry) => [escapeHtml(entry.reason), String(entry.count)]),
+          );
+    const body =
+      api.operations.length === 0
+        ? '<p class="empty">No API operations were requested.</p>'
+        : renderTable(
+            'API contract checks',
+            ['Method', 'Path', 'Outcome', 'HTTP', 'Documented statuses', 'Content type', 'URL', 'Error'],
+            api.operations.map((operation) => [
+              escapeHtml(operation.method),
+              code(operation.path),
+              escapeHtml(operation.outcome),
+              operation.httpStatus === undefined ? '-' : String(operation.httpStatus),
+              escapeHtml(operation.expectedStatuses.join(', ')),
+              escapeHtml(operation.contentType ?? ''),
+              code(operation.url),
+              escapeHtml(operation.error ?? ''),
+            ]),
+          );
+    sections.push(`<section><h2>API contract checks</h2>${summary}${skipReasons}${body}<p class="muted">Only GET and HEAD requests without credentials, path substitutions, required parameters, redirect following, or request bodies were sent. Request and response bodies are not compared against schemas.</p></section>`);
+  }
+
   sections.push('<section><h2>Warnings</h2>');
   if (report.warnings.length === 0) {
     sections.push('<p class="empty">No warnings were recorded.</p>');
@@ -422,6 +496,22 @@ export function renderHtmlReport(options: ReportRenderOptions): string {
   if (report.visual !== undefined) {
     limitations.push(
       'Visual comparisons are pixel-based against approved baselines. Baselines are never updated automatically; updates require <code>uwqa visual approve --confirm</code>.',
+    );
+  }
+  if (report.security === undefined) {
+    limitations.push('Passive security checks were not enabled for this run.');
+  } else {
+    limitations.push(
+      'Security results are passive checks of response headers and page DOM only. No active scanning, exploitation, fuzzing, or authentication testing was performed.',
+      'Semgrep, ZAP, and Trivy statuses are detection-only; the tools were not executed and their results are not included.',
+    );
+  }
+  if (report.api === undefined) {
+    limitations.push('API contract checks were not enabled for this run.');
+  } else {
+    limitations.push(
+      'API checks send only non-destructive GET and HEAD requests without credentials, request bodies, redirects, path substitutions, or required parameters. Secured and parameterized operations are skipped.',
+      'API checks compare response status and content type only; request and response bodies are not validated against schemas.',
     );
   }
   limitations.push(

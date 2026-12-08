@@ -1,6 +1,6 @@
 {
   "name": "@uwqa/crawler",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Bounded, same-origin website crawler built on the browser provider interface.",
   "license": "Apache-2.0",

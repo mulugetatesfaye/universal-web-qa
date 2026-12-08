@@ -134,6 +134,40 @@ describe('Phase 4 configuration', () => {
   });
 });
 
+describe('Phase 5 configuration', () => {
+  it('enables passive security by default and leaves API checks disabled', () => {
+    const config = createDefaultConfig();
+    expect(config.security).toEqual({
+      enabled: true,
+      passiveOnly: true,
+      allowActiveScanning: false,
+      allowDestructiveTests: false,
+      allowLoadTests: false,
+      allowedScanTargets: [],
+      maxPages: 100,
+      detectTools: true,
+    });
+    expect(config.api).toEqual({ enabled: false, maxOperations: 25, timeoutMs: 10_000 });
+  });
+
+  it('requires authorized scan targets before active scanning and a spec path for API checks', () => {
+    const config = createDefaultConfig();
+    expect(() =>
+      validateConfig({
+        ...config,
+        security: { ...config.security, allowActiveScanning: true },
+      }),
+    ).toThrow(/allowedScanTargets/);
+
+    expect(() =>
+      validateConfig({
+        ...config,
+        api: { enabled: true, maxOperations: 10, timeoutMs: 5_000 },
+      }),
+    ).toThrow(/api\.specPath/);
+  });
+});
+
 describe('loadConfig', () => {
   it('returns defaults when no configuration file exists', async () => {
     const dir = await tempDir();

@@ -11,7 +11,9 @@ import {
 } from '@uwqa/findings';
 import { renderHtmlReport, renderMarkdownReport } from '@uwqa/reporting';
 import { runAccessibilityAudit, saveRunReport } from '@uwqa/runner';
+import type { SecurityIntegrationInput } from '@uwqa/security';
 import { ExecutionError, UsageError, toPosixRelative } from '@uwqa/shared';
+import { detectSecurityIntegrations } from '../probes.js';
 import { renderRunSummary } from '../render.js';
 import type { CliDependencies } from '../types.js';
 import { prepareAuditCommand, selectBrowsers, selectViewports, type AuditOptions } from './audit-options.js';
@@ -60,6 +62,8 @@ export async function runRunCommand(deps: CliDependencies, options: RunOptions):
   const performanceEnabled = prepared.config.performance.enabled && modules.has('performance');
   const visualEnabled = prepared.config.visual.enabled && modules.has('ui');
   const compatibilityEnabled = prepared.config.compatibility.enabled && modules.has('compatibility');
+  const securityEnabled = prepared.config.security.enabled && modules.has('security');
+  const apiEnabled = prepared.config.api.enabled && modules.has('api');
 
   if (prepared.config.responsive.enabled && !modules.has('responsive')) {
     deps.io.err('uwqa: warning: responsive.enabled is true but the responsive module is disabled; skipping\n');
@@ -73,10 +77,27 @@ export async function runRunCommand(deps: CliDependencies, options: RunOptions):
   if (prepared.config.compatibility.enabled && !modules.has('compatibility')) {
     deps.io.err('uwqa: warning: compatibility.enabled is true but the compatibility module is disabled; skipping\n');
   }
-  if (!accessibilityEnabled && !responsiveEnabled && !performanceEnabled && !visualEnabled && !compatibilityEnabled) {
+  if (prepared.config.security.enabled && !modules.has('security')) {
+    deps.io.err('uwqa: warning: security.enabled is true but the security module is disabled; skipping\n');
+  }
+  if (prepared.config.api.enabled && !modules.has('api')) {
+    deps.io.err('uwqa: warning: api.enabled is true but the api module is disabled; skipping\n');
+  }
+  if (
+    !accessibilityEnabled &&
+    !responsiveEnabled &&
+    !performanceEnabled &&
+    !visualEnabled &&
+    !compatibilityEnabled &&
+    !securityEnabled &&
+    !apiEnabled
+  ) {
     throw new UsageError(
-      'No executable audit modules are enabled. Enable accessibility, responsive, performance, ui, or compatibility in configuration.',
+      'No executable audit modules are enabled. Enable accessibility, responsive, performance, ui, compatibility, security, or api in configuration.',
     );
+  }
+  if (apiEnabled && prepared.config.api.specPath === undefined) {
+    throw new UsageError('api.enabled is true but api.specPath is not configured');
   }
 
   const responsive =
@@ -119,6 +140,29 @@ export async function runRunCommand(deps: CliDependencies, options: RunOptions):
       }
     : undefined;
 
+  let integrations: SecurityIntegrationInput[] | undefined;
+  if (securityEnabled && prepared.config.security.detectTools) {
+    try {
+      integrations = await detectSecurityIntegrations(deps);
+    } catch (error) {
+      deps.io.err(`uwqa: warning: security tool detection failed: ${error instanceof Error ? error.message : String(error)}\n`);
+    }
+  }
+  const security = securityEnabled
+    ? {
+        passiveOnly: prepared.config.security.passiveOnly,
+        maxPages: prepared.config.security.maxPages,
+        ...(integrations === undefined ? {} : { integrations }),
+      }
+    : undefined;
+  const api = apiEnabled
+    ? {
+        specPath: prepared.config.api.specPath as string,
+        maxOperations: prepared.config.api.maxOperations,
+        timeoutMs: prepared.config.api.timeoutMs,
+      }
+    : undefined;
+
   const result = await runAccessibilityAudit({
     projectRoot: prepared.projectRoot,
     outputDir: prepared.outputDir,
@@ -132,6 +176,8 @@ export async function runRunCommand(deps: CliDependencies, options: RunOptions):
     ...(visual === undefined ? {} : { visual }),
     ...(compatibility === undefined ? {} : { compatibility }),
     ...(performance === undefined ? {} : { performance }),
+    ...(security === undefined ? {} : { security }),
+    ...(api === undefined ? {} : { api }),
   });
 
   const now = new Date();

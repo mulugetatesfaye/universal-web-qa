@@ -203,6 +203,9 @@ importers:
       '@uwqa/accessibility':
         specifier: workspace:*
         version: link:../../packages/accessibility
+      '@uwqa/api':
+        specifier: workspace:*
+        version: link:../../packages/api
       '@uwqa/browser':
         specifier: workspace:*
         version: link:../../packages/browser
@@ -236,6 +239,9 @@ importers:
       '@uwqa/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas
+      '@uwqa/security':
+        specifier: workspace:*
+        version: link:../../packages/security
       '@uwqa/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -263,6 +269,15 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+
+  packages/api:
+    dependencies:
+      '@uwqa/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+      '@uwqa/shared':
+        specifier: workspace:*
+        version: link:../shared
 
   packages/browser:
     dependencies:
@@ -392,6 +407,9 @@ importers:
       '@uwqa/accessibility':
         specifier: workspace:*
         version: link:../accessibility
+      '@uwqa/api':
+        specifier: workspace:*
+        version: link:../api
       '@uwqa/browser':
         specifier: workspace:*
         version: link:../browser
@@ -413,6 +431,9 @@ importers:
       '@uwqa/schemas':
         specifier: workspace:*
         version: link:../schemas
+      '@uwqa/security':
+        specifier: workspace:*
+        version: link:../security
       '@uwqa/shared':
         specifier: workspace:*
         version: link:../shared
@@ -425,6 +446,18 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+
+  packages/security:
+    dependencies:
+      '@uwqa/browser':
+        specifier: workspace:*
+        version: link:../browser
+      '@uwqa/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+      '@uwqa/shared':
+        specifier: workspace:*
+        version: link:../shared
 
   packages/shared: {}
 

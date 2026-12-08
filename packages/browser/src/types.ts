@@ -3,6 +3,7 @@ import type { BrowserEngine, Viewport } from '@uwqa/schemas';
 export interface NavigationResult {
   status: number | null;
   url: string;
+  headers?: Readonly<Record<string, string>>;
 }
 
 export interface NavigateOptions {

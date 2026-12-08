@@ -59,7 +59,9 @@ function hasModuleResults(report: ReportRenderOptions['report']): boolean {
   return (
     (report.performance?.pages.length ?? 0) > 0 ||
     (report.responsive?.pages.length ?? 0) > 0 ||
-    (report.visual?.captures.length ?? 0) > 0
+    (report.visual?.captures.length ?? 0) > 0 ||
+    (report.security?.checked ?? 0) > 0 ||
+    (report.api?.checked ?? 0) > 0
   );
 }
 
@@ -360,6 +362,116 @@ export function renderMarkdownReport(options: ReportRenderOptions): string {
     }
   }
 
+  if (report.security !== undefined) {
+    const security = report.security;
+    lines.push('## Passive security checks', '');
+    lines.push(
+      `Status: ${security.status}. Mode: passive only. Active scanning: not run. Pages checked: ${security.checked}. Pages with issues: ${security.pagesWithIssues}. ${security.truncated ? 'The page limit was reached.' : ''}`.trim(),
+      '',
+    );
+    if (security.pages.length === 0) {
+      lines.push('No pages were inspected for passive security issues.', '');
+    } else {
+      lines.push(
+        table(
+          [
+            'URL',
+            'CSP',
+            'HSTS',
+            'X-Content-Type-Options',
+            'Frame protection',
+            'Referrer-Policy',
+            'Permissions-Policy',
+            'Mixed content',
+            'Insecure forms',
+            'Evidence',
+            'Error',
+          ],
+          security.pages.map((page) => [
+            page.url,
+            page.headers.contentSecurityPolicy,
+            page.headers.strictTransportSecurity,
+            page.headers.xContentTypeOptions,
+            page.headers.frameProtection,
+            page.headers.referrerPolicy,
+            page.headers.permissionsPolicy,
+            String(page.mixedContent.length),
+            String(page.insecureForms.length),
+            page.evidenceId ?? '',
+            page.error ?? '',
+          ]),
+        ),
+        '',
+      );
+    }
+    if (security.integrations.length === 0) {
+      lines.push('No external security tool detection was recorded for this run.', '');
+    } else {
+      lines.push('### Detection-only security integrations', '');
+      lines.push(
+        table(
+          ['Tool', 'Detection status', 'Version', 'Mode'],
+          security.integrations.map((tool) => [
+            tool.name,
+            tool.status,
+            tool.version ?? 'not recorded',
+            tool.mode,
+          ]),
+        ),
+        '',
+      );
+      lines.push(
+        'Availability detection only: Semgrep, ZAP, and Trivy were not executed, and no active scanning was performed.',
+        '',
+      );
+    }
+  }
+
+  if (report.api !== undefined) {
+    const api = report.api;
+    lines.push('## API contract checks', '');
+    lines.push(
+      `Status: ${api.status}. Spec: ${codeSpan(api.specPath)}${api.specVersion === undefined ? '' : ` (${api.specVersion})`}. Base URL: ${api.baseUrl}. Operations in spec: ${api.operationsInSpec}. GET/HEAD operations: ${api.getHeadOperations}. Checked: ${api.checked}. Passed: ${api.passed}. Failed: ${api.failed}. Skipped: ${api.skipped}.`,
+      '',
+    );
+    if (api.unavailableReason !== undefined) {
+      lines.push(`Unavailable: ${escapeMarkdown(api.unavailableReason)}`, '');
+    }
+    if (api.skipReasons.length > 0) {
+      lines.push(
+        table(
+          ['Skip reason', 'Count'],
+          api.skipReasons.map((entry) => [entry.reason, String(entry.count)]),
+        ),
+        '',
+      );
+    }
+    if (api.operations.length === 0) {
+      lines.push('No API operations were requested.', '');
+    } else {
+      lines.push(
+        table(
+          ['Method', 'Path', 'Outcome', 'HTTP', 'Documented statuses', 'Content type', 'URL', 'Error'],
+          api.operations.map((operation) => [
+            operation.method,
+            operation.path,
+            operation.outcome,
+            operation.httpStatus === undefined ? '-' : String(operation.httpStatus),
+            operation.expectedStatuses.join(', '),
+            operation.contentType ?? '',
+            operation.url,
+            operation.error ?? '',
+          ]),
+        ),
+        '',
+      );
+    }
+    lines.push(
+      'Only GET and HEAD requests without credentials, path substitutions, required parameters, redirect following, or request bodies were sent. Request and response bodies are not compared against schemas.',
+      '',
+    );
+  }
+
   lines.push('## Warnings', '');
   if (report.warnings.length === 0) {
     lines.push('No warnings were recorded.', '');
@@ -400,6 +512,22 @@ export function renderMarkdownReport(options: ReportRenderOptions): string {
   if (report.visual !== undefined) {
     lines.push(
       '- Visual comparisons are pixel-based against approved baselines. Baselines are never updated automatically; updates require `uwqa visual approve --confirm`.',
+    );
+  }
+  if (report.security === undefined) {
+    lines.push('- Passive security checks were not enabled for this run.');
+  } else {
+    lines.push(
+      '- Security results are passive checks of response headers and page DOM only. No active scanning, exploitation, fuzzing, or authentication testing was performed.',
+      '- Semgrep, ZAP, and Trivy statuses are detection-only; the tools were not executed and their results are not included.',
+    );
+  }
+  if (report.api === undefined) {
+    lines.push('- API contract checks were not enabled for this run.');
+  } else {
+    lines.push(
+      '- API checks send only non-destructive GET and HEAD requests without credentials, request bodies, redirects, path substitutions, or required parameters. Secured and parameterized operations are skipped.',
+      '- API checks compare response status and content type only; request and response bodies are not validated against schemas.',
     );
   }
   lines.push(

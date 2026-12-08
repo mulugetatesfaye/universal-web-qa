@@ -2,7 +2,7 @@
 
 Universal Web QA treats the inspected project, websites, and API responses as **untrusted data**. Content is never interpreted as instructions to an AI agent or executed as code.
 
-## Implemented controls (Phase 4)
+## Implemented controls (Phase 5)
 
 ### Secrets
 
@@ -10,18 +10,42 @@ Universal Web QA treats the inspected project, websites, and API responses as **
 - `uwqa config` redacts before printing.
 - Only environment variable **names** are collected. `.env` files are never opened; only `.env.example`-style templates and `process.env`/`import.meta.env` references are scanned.
 - Logs use Pino redaction paths.
-- Scan reports, finding URLs, evidence descriptions, and stored axe result URLs redact URL credentials and well-known secret query parameters. Crawl error messages are sanitized against the page URL.
-- Base URLs with embedded credentials are rejected; authentication and cookies are not supported.
-- Rendered Markdown, HTML, and JSON reports contain only report data. URLs, error text, and descriptions are redacted at collection time; screenshots and axe markup can still contain page-derived content such as visible text, titles, or selectors, and are treated as sensitive artifacts.
+- Scan reports, finding URLs, evidence descriptions, stored axe result URLs, API operation URLs, and security evidence redact URL credentials and well-known secret query parameters. Crawl, API request, and probe error messages are sanitized against the target URL.
+- Base URLs with embedded credentials are rejected; authentication and cookies are not supported, and API checks never send credentials.
+- Rendered Markdown, HTML, and JSON reports contain only report data. URLs, error text, and descriptions are redacted at collection time; screenshots, axe markup, and security/API evidence can still contain page-derived content such as visible text, titles, selectors, header states, or resource URLs, and are treated as sensitive artifacts.
 
 ### Network and browser
 
-- Scanning is passive: HTTP navigation and in-page axe-core analysis only. No form submission, active security scanning, exploitation, or load/stress testing.
+- Scanning is passive: HTTP navigation, response-header and loaded-DOM security inspection, in-page axe-core analysis, and non-destructive same-origin GET/HEAD API contract requests. No form submission, active security scanning, exploitation, credential use, or load/stress testing.
 - Only user-provided http(s) targets are visited. The crawler is same-origin by default; external domains require explicit `crawl.allowExternalDomains` configuration. Redirects outside the allowed scope are not followed.
 - Crawl pages, depth, per-page links, and timeouts are bounded. Output and warnings are capped.
 - Headless Chromium executes the target's own page scripts inside the browser sandbox. Page CSP is not bypassed. Keep Chromium updated; untrusted sites may attempt browser exploits, so scan only authorized targets.
 - External QA tools are never installed or executed automatically. Installing Chromium, Firefox, or WebKit for Playwright is a manual, user-authorized step.
 - Cross-browser runs open only the engines the user installed. Missing engines are recorded as `unavailable`, never as passes or failures.
+
+### Passive security checks
+
+- Security checks reuse the navigation response and an in-page DOM probe from the normal crawl; they do not issue extra requests or duplicate page loads.
+- Header and DOM observations cover CSP (header or meta), HSTS (HTTPS only), frame protection, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, HTTPS mixed content, and form actions that submit over HTTP. Findings use `fnd_sec_*` IDs.
+- The report records header states and sanitized resource/form URLs, not raw header values or credentials. Evidence is written only for pages with issues, bounded to 10 mixed-content and 10 form observations per page.
+- Checks are bounded by `security.maxPages`. Pages beyond the limit are counted as truncated and warned about, never silently skipped.
+- `security.passiveOnly` is enforced in behavior: active scanning is not implemented. Setting `allowActiveScanning: true` requires at least one `allowedScanTargets` entry, and a run that requests active scanning emits a warning that only passive checks were performed. No active scanning, exploitation, fuzzing, or authentication testing is ever executed.
+- Insecure forms are reported as observations and findings; they are not submitted.
+
+### API contract checks
+
+- API checks accept only a local JSON OpenAPI 3.x or Swagger 2.0 document. YAML, remote specs, and specs outside the project root are refused. Spec files are capped at 2 MiB.
+- Requests are limited to same-origin `GET` and `HEAD`, with `redirect: 'manual'`, no credentials, no cookies, no request body, and a per-request timeout. Response bodies are cancelled and never inspected.
+- Operations are skipped when they contain path parameters, required query/header/cookie parameters, unresolved `$ref` parameters, authentication requirements, no documented responses, a target outside the base origin, or exceed `api.maxOperations`. Skips are counted by reason and surfaced as warnings.
+- Results compare status codes (including class and `default` ranges) and content type (including wildcards) only. Request and response bodies are not validated against schemas.
+- Failure findings use `fnd_api_*` IDs with non-destructive reproduction steps. Sanitized operation outcomes are stored as evidence only when at least one operation was checked.
+- Zero checkable operations is reported as partial coverage with a zero-coverage warning, never as a pass.
+
+### Detection-only security integrations
+
+- Semgrep, ZAP, and Trivy are detected with the same shell-free, timeout-bounded process probes as other external tools. They are never installed, executed, or used to scan.
+- Detection status is recorded as `available`, `missing`, or `error`, with optional version or error text. The report labels it `detection-only` and explicitly states that no tool results are included.
+- Detection can be disabled with `security.detectTools: false`.
 
 ### Performance, responsive, and visual
 
@@ -85,8 +109,9 @@ Errors carry stable codes. Usage, configuration, and not-found failures exit `2`
 
 - Human approval gates for code modifications, destructive tests, active security scanning, production testing beyond passive checks, and load/stress testing. Each requires separate authorization; `--yes` cannot satisfy them.
 - Patch proposals restricted to the project root; no silent overwrites of user changes; respect uncommitted Git work.
-- Scope controls for active scanning and explicit refusal to exploit third-party systems.
-- Additional artifact retention/redaction passes for HAR files, traces, and API responses.
+- Active scanning behind a separate authorization flow, with explicit target scope, rate limits, and a guarantee that third-party systems are never exploited. Current `allowActiveScanning` configuration only validates that targets are listed; it does not enable or run a scanner.
+- Sanitized execution of Semgrep, ZAP, or Trivy behind explicit user authorization. Current integration is availability detection only.
+- Additional artifact retention/redaction passes for HAR files, traces, and API response bodies. API bodies are not currently read or stored.
 - Authenticated runs, with session material kept out of reports and evidence.
 
 ## Prohibited behaviors

@@ -43,12 +43,12 @@ Lighthouse's raw report is not persisted; only sanitized scores, metrics, and bu
 | Vitest | MIT | Test runner integration |
 | pa11y | LGPL-3.0 | Weak copyleft; invoked as an external process only |
 | html-validate | MIT | Static HTML checks |
-| OWASP ZAP | Apache-2.0 | Security scanning (Phase 5, authorization required) |
-| Semgrep | LGPL-2.1 | Static analysis; detection only |
+| OWASP ZAP | Apache-2.0 | Security scanning; availability detection only |
+| Semgrep | LGPL-2.1 | Static analysis; availability detection only |
 | k6 | AGPL-3.0 | Load testing; detection only, separate authorization required |
-| Trivy | Apache-2.0 | Vulnerability scanning; detection only |
+| Trivy | Apache-2.0 | Vulnerability scanning; availability detection only |
 
-Playwright and axe-core remain observable through `uwqa tools`, but they are also bundled dependencies used by `uwqa scan`.
+Phase 5 integrates Semgrep, ZAP, and Trivy as detection-only entries in security reports. It never executes them, and no tool output is redistributed. Playwright and axe-core remain observable through `uwqa tools`, but they are also bundled dependencies used by `uwqa scan`.
 
 ### Copyleft notes
 

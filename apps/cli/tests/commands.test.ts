@@ -233,6 +233,50 @@ describe('uwqa scan', () => {
     expect(result.stdout).toContain('Report: reports/runs/');
   });
 
+  it('runs passive security checks when the security module is enabled', async () => {
+    const dir = await tempDir();
+    await writeScanConfig(dir, {
+      modules: ['security'],
+      security: { detectTools: false },
+    });
+    const provider = new FakeBrowserProvider({
+      pages: {
+        'http://site.test/': {
+          title: 'Home',
+          links: [],
+          headers: { 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' },
+        },
+      },
+    });
+
+    const result = await run(['run', '--format', 'json'], { cwd: dir, browserProvider: provider });
+    expect(result.code, result.stderr).toBe(0);
+
+    const { report } = JSON.parse(result.stdout) as {
+      report: {
+        security?: {
+          status: string;
+          scanMode: string;
+          activeScanning: string;
+          checked: number;
+          integrations: unknown[];
+          pages: { url: string; headers: { contentSecurityPolicy: string } }[];
+        };
+      };
+    };
+    expect(report.security).toMatchObject({
+      status: 'completed',
+      scanMode: 'passive',
+      activeScanning: 'not-run',
+      checked: 1,
+      integrations: [],
+    });
+    expect(report.security?.pages[0]).toMatchObject({
+      url: 'http://site.test/',
+      headers: { contentSecurityPolicy: 'missing' },
+    });
+  });
+
   it('requires a base URL, a known viewport, and the accessibility module', async () => {
     const dir = await tempDir();
     await writeScanConfig(dir, { project: { root: '.' } });

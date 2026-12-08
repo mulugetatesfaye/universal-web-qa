@@ -2,6 +2,42 @@
 
 All notable changes are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-08
+
+### Added
+
+- `@uwqa/security`: passive header and loaded-DOM checks during the normal crawl for CSP (header or meta), HSTS, frame protection, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, HTTPS mixed content, and insecure form actions. Deterministic `fnd_sec_*` findings, sanitized page observations, and per-page coverage limits.
+- `@uwqa/api`: JSON OpenAPI 3.x and Swagger 2.0 parsing, safe operation selection, and same-origin `GET`/`HEAD` contract checks with injectable `fetch`. Compares status codes (exact, class, and `default`) and content types; emits deterministic `fnd_api_*` findings.
+- Detection-only Semgrep, ZAP, and Trivy status in security reports; the tools are probed for availability and never executed.
+- Runner integration for `security` and `api` module options, passive checks during crawl, an API phase after the browser session closes, sanitized security/API evidence, warnings, and findings.
+- Config sections and defaults for `security` (enabled, passive-only, authorization switches, allowed targets, page limit, tool detection) and `api` (enabled, spec path, operation limit, timeout).
+- Markdown and HTML report sections for passive security (header states, mixed content, insecure forms, detection-only tools) and API contracts (coverage, skip reasons, operations, non-destructive scope notes).
+- CLI wiring for security/API module gating, tool detection, summary lines, and an explicit warning when active scanning is requested but not implemented.
+- Tests for security evaluations and reports, API parsing/selection/checks/findings, runner Phase 5 integration, CLI security runs, report rendering, and new configuration defaults.
+
+### Changed
+
+- Browser navigation now exposes response headers; crawler page records carry them so passive security checks reuse the existing navigation.
+- API finding fingerprints include the observed HTTP status and content type, so distinct deviations on the same operation no longer collide.
+- `runReportSchema` gains optional `security` and `api` sections without a schema version bump.
+- Test suite expanded to 193 passing tests plus two skipped opt-in browser tests.
+- Version bumped to `0.5.0` across packages.
+
+### Security
+
+- Passive security is the only implemented mode. `security.allowActiveScanning` requires at least one `allowedScanTargets` entry and only produces a warning; no active scanner, exploitation, or authentication testing runs.
+- API checks refuse specs outside the project root, cap spec size at 2 MiB, and send no credentials, cookies, request bodies, or redirect-following requests. Path/required-parameter/authenticated/external operations are skipped and counted.
+- Security and API evidence stores sanitized header states, resource/form URLs, and operation outcomes only; raw header values, form contents, and response bodies are not persisted.
+- API and security errors are sanitized against target URLs; report URLs remain credential-redacted.
+- Detection-only tool statuses are clearly labeled and never presented as scan results.
+
+### Known limitations
+
+- Passive security checks are heuristics over headers and loaded DOM, not a vulnerability assessment or security certification.
+- Active security scanning is not implemented; Semgrep, ZAP, and Trivy are detection-only.
+- API checks require local JSON specs and validate only status and content type for unauthenticated, unparameterized, same-origin GET/HEAD operations.
+- Functional, UI, SEO, authentication, remediation, automated fix verification, and the MCP server remain later phases.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added

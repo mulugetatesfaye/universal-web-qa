@@ -258,6 +258,110 @@ function buildPhase4Report(): RunReport {
   });
 }
 
+function buildPhase5Report(): RunReport {
+  const base = buildReport();
+  return runReportSchema.parse({
+    ...base,
+    security: {
+      status: 'partial',
+      scanMode: 'passive',
+      activeScanning: 'not-run',
+      checked: 1,
+      pagesWithIssues: 1,
+      truncated: false,
+      pages: [
+        {
+          url: 'https://site.test/',
+          headers: {
+            contentSecurityPolicy: 'missing',
+            strictTransportSecurity: 'missing',
+            xContentTypeOptions: 'missing',
+            frameProtection: 'present',
+            referrerPolicy: 'present',
+            permissionsPolicy: 'present',
+          },
+          mixedContent: [{ tag: 'script', kind: 'active', url: 'http://cdn.test/app.js' }],
+          insecureForms: [{ action: 'http://site.test/login', method: 'POST', hasPassword: true }],
+          evidenceId: 'evd_1',
+        },
+      ],
+      integrations: [
+        { id: 'semgrep', name: 'Semgrep', mode: 'detection-only', status: 'missing', available: false },
+        { id: 'zap', name: 'ZAP', mode: 'detection-only', status: 'available', available: true, version: '2.15.0' },
+      ],
+    },
+    api: {
+      status: 'partial',
+      specPath: 'openapi.json',
+      specVersion: 'openapi-3',
+      baseUrl: 'http://site.test/',
+      operationsInSpec: 3,
+      getHeadOperations: 2,
+      checked: 2,
+      passed: 1,
+      failed: 1,
+      skipped: 1,
+      skipReasons: [{ reason: 'authentication', count: 1 }],
+      operations: [
+        {
+          method: 'GET',
+          path: '/health',
+          url: 'http://site.test/health',
+          outcome: 'passed',
+          httpStatus: 200,
+          expectedStatuses: ['200'],
+          contentType: 'application/json',
+        },
+        {
+          method: 'GET',
+          path: '/missing',
+          url: 'http://site.test/missing',
+          outcome: 'failed',
+          httpStatus: 500,
+          expectedStatuses: ['200'],
+          contentType: 'application/json',
+        },
+      ],
+    },
+  });
+}
+
+describe('Phase 5 report sections', () => {
+  it('renders passive security and API contract sections with honest limitations in Markdown', () => {
+    const markdown = renderMarkdownReport({
+      report: buildPhase5Report(),
+      generatedAt: new Date('2026-01-02T00:00:00.000Z'),
+    });
+
+    expect(markdown).toContain('## Passive security checks');
+    expect(markdown).toContain('Mode: passive only. Active scanning: not run.');
+    expect(markdown).toContain('### Detection-only security integrations');
+    expect(markdown).toContain('Availability detection only: Semgrep, ZAP, and Trivy were not executed');
+    expect(markdown).toContain('https://site.test/');
+    expect(markdown).toContain('## API contract checks');
+    expect(markdown).toContain('openapi.json');
+    expect(markdown).toContain('authentication');
+    expect(markdown).toContain('/missing');
+    expect(markdown).toContain('Only GET and HEAD requests without credentials');
+    expect(markdown).toContain('No active scanning, exploitation, fuzzing, or authentication testing was performed');
+    expect(markdown).toContain('request and response bodies are not validated against schemas');
+  });
+
+  it('renders the same sections safely in HTML', () => {
+    const html = renderHtmlReport({
+      report: buildPhase5Report(),
+      generatedAt: new Date('2026-01-02T00:00:00.000Z'),
+    });
+
+    expect(html).toContain('<h2>Passive security checks</h2>');
+    expect(html).toContain('<h3>Detection-only security integrations</h3>');
+    expect(html).toContain('<h2>API contract checks</h2>');
+    expect(html).toContain('<code>https://site.test/</code>');
+    expect(html).toContain('No active scanning, exploitation, fuzzing, or authentication testing was performed');
+    expect(html).not.toContain('<script>');
+  });
+});
+
 describe('Phase 4 report sections', () => {
   it('renders performance, responsive, visual, and compatibility sections in Markdown', () => {
     const markdown = renderMarkdownReport({

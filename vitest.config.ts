@@ -17,6 +17,8 @@ export default defineConfig({
       '@uwqa/browser': packageEntry('browser'),
       '@uwqa/crawler': packageEntry('crawler'),
       '@uwqa/accessibility': packageEntry('accessibility'),
+      '@uwqa/api': packageEntry('api'),
+      '@uwqa/security': packageEntry('security'),
       '@uwqa/evidence': packageEntry('evidence'),
       '@uwqa/findings': packageEntry('findings'),
       '@uwqa/reporting': packageEntry('reporting'),

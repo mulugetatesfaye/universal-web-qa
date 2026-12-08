@@ -82,6 +82,17 @@ export function renderRunSummary(report: RunReport, reportPath: string, extras: 
       `Compatibility: ${report.compatibility.browsers.map((browser) => `${browser.name} ${browser.status}`).join(', ')}`,
     );
   }
+  if (report.security !== undefined) {
+    const available = report.security.integrations.filter((tool) => tool.available).length;
+    lines.push(
+      `Security: ${report.security.checked} page(s) checked passively, ${report.security.pagesWithIssues} with issues; active scanning not run; ${available} of ${report.security.integrations.length} detection-only tool(s) available`,
+    );
+  }
+  if (report.api !== undefined) {
+    lines.push(
+      `API: ${report.api.status}, ${report.api.checked} checked (${report.api.passed} passed, ${report.api.failed} failed), ${report.api.skipped} skipped${report.api.unavailableReason === undefined ? '' : ` — ${report.api.unavailableReason}`}`,
+    );
+  }
 
   if (extras.lifecycle !== undefined) {
     const lifecycle = extras.lifecycle;

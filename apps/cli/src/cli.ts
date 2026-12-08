@@ -73,7 +73,7 @@ export function buildProgram(deps: CliDependencies): Command {
 
   program
     .command('run')
-    .description('run enabled audit modules (accessibility, responsive, performance, visual, compatibility), reconcile findings, and render reports')
+    .description('run enabled audit modules (accessibility, responsive, performance, visual, compatibility, passive security, API), reconcile findings, and render reports')
     .option('--project <dir>', 'project directory (defaults to the current directory)')
     .option('--config <path>', 'explicit configuration file')
     .option('--base-url <url>', 'site URL to scan (defaults to project.baseUrl)')

@@ -1,6 +1,6 @@
 {
   "name": "universal-web-qa",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Agent-ready, evidence-based website quality engineering platform.",
   "license": "Apache-2.0",

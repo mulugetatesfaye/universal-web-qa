@@ -20,11 +20,13 @@ export interface FakePageBehavior {
   links?: readonly string[];
   redirectTo?: string;
   navigationError?: string;
+  headers?: Readonly<Record<string, string>>;
   axeResults?: unknown;
   axeError?: string;
   screenshotError?: string;
   screenshotBytes?: Uint8Array;
   responsive?: FakeResponsiveBehavior;
+  security?: unknown;
 }
 
 export interface FakeSiteOptions {
@@ -81,13 +83,17 @@ export class FakePage implements BrowserPage {
     return this.currentUrl;
   }
 
-  async goto(url: string): Promise<{ status: number | null; url: string }> {
+  async goto(url: string): Promise<{ status: number | null; url: string; headers?: Readonly<Record<string, string>> }> {
     this.currentUrl = url;
     const behavior = this.behaviorFor(url);
     if (behavior.navigationError !== undefined) throw new Error(behavior.navigationError);
     const finalUrl = behavior.redirectTo ?? url;
     this.currentUrl = finalUrl;
-    return { status: behavior.status ?? 200, url: finalUrl };
+    return {
+      status: behavior.status ?? 200,
+      url: finalUrl,
+      ...(behavior.headers === undefined ? {} : { headers: behavior.headers }),
+    };
   }
 
   async title(): Promise<string> {
@@ -99,6 +105,11 @@ export class FakePage implements BrowserPage {
     if (this.injected) {
       if (behavior.axeError !== undefined) throw new Error(behavior.axeError);
       return (behavior.axeResults ?? EMPTY_AXE_RESULTS) as R;
+    }
+    if (typeof _arg === 'object' && _arg !== null && 'mixedContent' in _arg) {
+      return (
+        behavior.security ?? { metaCsp: false, mixedContent: [], forms: [] }
+      ) as unknown as R;
     }
     if (typeof _arg === 'number' && behavior.responsive !== undefined) {
       const viewportWidth = behavior.responsive.viewportWidth ?? 1024;

@@ -16,6 +16,7 @@ import type {
 
 interface PwResponse {
   status(): number;
+  headers(): Record<string, string>;
 }
 
 interface PwPage {
@@ -83,7 +84,14 @@ function wrapPage(page: PwPage): BrowserPage {
         timeout: options.timeoutMs,
         waitUntil: 'domcontentloaded',
       });
-      return { status: response === null ? null : response.status(), url: page.url() };
+      if (response === null) return { status: null, url: page.url() };
+      let headers: Record<string, string> | undefined;
+      try {
+        headers = response.headers();
+      } catch {
+        // Header access is best-effort; the page itself still loaded.
+      }
+      return { status: response.status(), url: page.url(), ...(headers === undefined ? {} : { headers }) };
     },
 
     title: () => page.title(),

@@ -1,6 +1,6 @@
 {
   "name": "@uwqa/visual",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Approval-gated visual baselines and PNG comparison for Universal Web QA.",
   "license": "Apache-2.0",

@@ -7,7 +7,7 @@ This reference covers `uwqa run`, `uwqa report`, `uwqa visual approve`, `uwqa fi
 | | `uwqa scan` | `uwqa run` |
 | --- | --- | --- |
 | Crawl and axe-core audit | yes | yes |
-| Responsive / visual / compatibility / performance passes | no | when enabled and configured |
+| Responsive / visual / compatibility / performance / security / API passes | no | when enabled and configured |
 | Canonical `report.json` | yes | yes |
 | Evidence index and integrity check | index yes; verification not surfaced | yes |
 | Persistent `findings.json` reconciliation | no | yes |
@@ -44,7 +44,9 @@ uwqa run \
 - **Visual:** findings (`fnd_vis_*`) when a screenshot differs beyond the threshold. A missing baseline produces a warning, not a pass. Runs never update baselines.
 - **Compatibility:** findings (`fnd_comp_*`) for pages that fail in a specific engine. Engines without an installed browser are `unavailable`, never passes.
 - **Performance:** optionally loads Lighthouse and compares scores and core Web Vitals against budgets, producing `fnd_perf_*` findings. Missing tooling is `unavailable`. Evidence stores sanitized scores, metrics, and budget outcomes, not the raw Lighthouse report.
-- Every `unavailable` or missing-baseline state must be reported as such; never describe it as a pass.
+- **Security (passive):** findings (`fnd_sec_*`) for missing CSP/HSTS/frame/XCTO/Referrer-Policy/Permissions-Policy protections, HTTPS mixed content, and insecure form actions. Semgrep/ZAP/Trivy status is `detection-only`; the tools are never executed. Pages beyond `security.maxPages` are truncated and warned about.
+- **API:** findings (`fnd_api_*`) for status or content-type deviations on same-origin GET/HEAD operations. Parameterized, authenticated, external, malformed, and no-response operations are skipped and counted. Zero checked operations is partial coverage, never a pass. Bodies and schemas are not validated.
+- Every `unavailable`, skipped, truncated, or missing-baseline state must be reported as such; never describe it as a pass.
 
 ## Finding lifecycle
 
@@ -142,7 +144,7 @@ uwqa report --output qa/report.md --force
   images/<key>.png
 ```
 
-- Reports contain run metadata, severity/priority/lifecycle dashboards, findings with status/occurrences/reproduction/evidence/history, evidence integrity, pages, warnings, and limitations. When those modules ran, they also include performance budgets and metrics, responsive checks per viewport, visual comparisons, and the cross-browser matrix.
+- Reports contain run metadata, severity/priority/lifecycle dashboards, findings with status/occurrences/reproduction/evidence/history, evidence integrity, pages, warnings, and limitations. When those modules ran, they also include performance budgets and metrics, responsive checks per viewport, visual comparisons, the cross-browser matrix, passive security page/tool status, and API contract coverage with skipped-operation reasons.
 - HTML is self-contained and inert: inline CSS, no scripts, no external assets, restrictive CSP, escaped dynamic text.
 - Markdown escapes dynamic text so page/tool content cannot inject active markup.
 - Report, evidence, and baseline content is page-derived and potentially sensitive. Keep it local; do not commit or share without review.
@@ -150,4 +152,4 @@ uwqa report --output qa/report.md --force
 
 ## What to report to the user
 
-State the target, primary viewport, crawl bounds, pages visited/failed/audited, findings by module/severity/priority, lifecycle counts, integrity warnings, report paths/formats, and remaining limitations. State which module passes ran, which viewports and engines were covered, performance budget results or `unavailable`, visual baseline status, and whether any capability was missing. Explicitly separate detected issues, user-triage decisions, and unverified fixes.
+State the target, primary viewport, crawl bounds, pages visited/failed/audited, findings by module/severity/priority, lifecycle counts, integrity warnings, report paths/formats, and remaining limitations. State which module passes ran, which viewports and engines were covered, performance budget results or `unavailable`, visual baseline status, passive security coverage and detection-only tool status, API operations checked/passed/failed/skipped and any zero coverage, and whether any capability was missing. Explicitly separate detected issues, user-triage decisions, and unverified fixes.

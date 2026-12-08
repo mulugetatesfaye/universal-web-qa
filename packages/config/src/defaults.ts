@@ -61,11 +61,19 @@ export function createDefaultConfig(options: DefaultConfigOptions = {}): UwqaCon
       browsers: ['chromium', 'firefox', 'webkit'],
     },
     security: {
+      enabled: true,
       passiveOnly: true,
       allowActiveScanning: false,
       allowDestructiveTests: false,
       allowLoadTests: false,
       allowedScanTargets: [],
+      maxPages: 100,
+      detectTools: true,
+    },
+    api: {
+      enabled: false,
+      maxOperations: 25,
+      timeoutMs: 10_000,
     },
     logging: {
       level: 'info',

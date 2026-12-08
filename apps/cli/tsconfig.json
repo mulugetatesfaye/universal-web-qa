@@ -10,6 +10,9 @@
   ],
   "references": [
     {
+      "path": "../../packages/api"
+    },
+    {
       "path": "../../packages/config"
     },
     {
@@ -38,6 +41,9 @@
     },
     {
       "path": "../../packages/schemas"
+    },
+    {
+      "path": "../../packages/security"
     },
     {
       "path": "../../packages/shared"

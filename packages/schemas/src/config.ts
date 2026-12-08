@@ -87,13 +87,32 @@ export const configSchema = z.strictObject({
     enabled: z.boolean(),
     browsers: z.array(browserEngineSchema).min(1).max(3),
   }),
-  security: z.strictObject({
-    passiveOnly: z.boolean(),
-    allowActiveScanning: z.boolean(),
-    allowDestructiveTests: z.boolean(),
-    allowLoadTests: z.boolean(),
-    allowedScanTargets: z.array(httpUrlSchema),
-  }),
+  security: z
+    .strictObject({
+      enabled: z.boolean(),
+      passiveOnly: z.boolean(),
+      allowActiveScanning: z.boolean(),
+      allowDestructiveTests: z.boolean(),
+      allowLoadTests: z.boolean(),
+      allowedScanTargets: z.array(httpUrlSchema).max(64),
+      maxPages: z.number().int().min(1).max(10_000),
+      detectTools: z.boolean(),
+    })
+    .refine((value) => !value.allowActiveScanning || value.allowedScanTargets.length > 0, {
+      message: 'allowedScanTargets must list at least one authorized target when allowActiveScanning is true',
+      path: ['allowedScanTargets'],
+    }),
+  api: z
+    .strictObject({
+      enabled: z.boolean(),
+      specPath: z.string().min(1).max(1_024).optional(),
+      maxOperations: z.number().int().min(1).max(500),
+      timeoutMs: z.number().int().min(1_000).max(60_000),
+    })
+    .refine((value) => !value.enabled || value.specPath !== undefined, {
+      message: 'api.specPath is required when api.enabled is true',
+      path: ['specPath'],
+    }),
   logging: z.strictObject({
     level: logLevelSchema,
   }),

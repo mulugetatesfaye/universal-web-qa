@@ -17,6 +17,8 @@ apps/cli
         ├─> packages/responsive ─> packages/browser, packages/schemas, packages/shared
         ├─> packages/visual ─> packages/schemas, packages/shared (PNG via Node zlib)
         ├─> packages/compatibility ─> packages/schemas, packages/shared
+        ├─> packages/security ─> packages/browser, packages/schemas, packages/shared
+        ├─> packages/api ─> packages/schemas, packages/shared
         ├─> packages/crawler ─> packages/browser, packages/shared
         ├─> packages/browser ─> packages/schemas, packages/shared
         └─> packages/schemas, packages/shared
@@ -44,7 +46,7 @@ All persisted structures are Zod schemas and their inferred TypeScript types:
 - `findings` — finding contract with bounded text, stable IDs, the five lifecycle statuses (`open`, `confirmed`, `false-positive`, `fixed`, `verified`), and derived priorities `P0`–`P4`.
 - `lifecycle` — persistent finding records and store (`schemaVersion: 1`): first/last seen, last run, occurrences, capped history, actors.
 - `evidence` — evidence references plus the per-run evidence index (`schemaVersion: 1`) with content hashes.
-- `run` — `schemaVersion: 1` run report: crawl limits, page reports, accessibility counts, findings, evidence, warnings, summary priority counts, and optional `performance`, `responsive`, `visual`, and `compatibility` sections.
+- `run` — `schemaVersion: 1` run report: crawl limits, page reports, accessibility counts, findings, evidence, warnings, summary priority counts, and optional `performance`, `responsive`, `visual`, `compatibility`, `security`, and `api` sections. Security and API sections record passive/check-mode status, coverage, sanitized observations, and unavailable reasons.
 
 `derivePriority(severity, confidence)` is deterministic: severity rank plus a confidence offset, clamped to `P0`–`P4`.
 
@@ -124,6 +126,20 @@ Bounded breadth-first crawl:
 - Maps pages that fail in a specific engine to `fnd_comp_*` findings with the browser name and error.
 - The runner performs the crawl per engine; unavailable engines are recorded as `unavailable`, never as passes.
 
+### `@uwqa/security`
+
+- `probeSecurityPage` evaluates in-page DOM evidence: meta CSP presence, up to 20 HTTP resources classified as active or passive mixed content, and up to 20 forms with resolved actions, methods, and password-field detection.
+- `evaluateSecurityPage` normalizes navigation headers and produces CSP/HSTS/frame/XCTO/Referrer-Policy/Permissions-Policy states plus deterministic `fnd_sec_*` findings for missing protections, mixed content, and insecure form actions. HSTS is not applicable on HTTP; mixed content is only flagged on HTTPS.
+- Sanitized observations are returned as `securityPageResultSchema` data and stored as evidence only for pages with issues. Header values and form contents are not persisted.
+- `toSecurityIntegrations` maps detected Semgrep/ZAP/Trivy statuses to `detection-only` report entries. `createSecurityReport` marks a run partial when any page probe failed and counts pages with issues.
+
+### `@uwqa/api`
+
+- `parseApiSpec` accepts JSON OpenAPI 3.x and Swagger 2.0 only and requires a `paths` object; YAML and non-JSON documents are errors.
+- `selectApiOperations` enumerates all methods but plans only same-origin GET/HEAD operations without path parameters, required query/header/cookie parameters, unresolved `$ref` parameters, authentication, or missing responses. It records skip counts and an operation limit.
+- `runApiContractChecks` confines the spec to the project root, caps it at 2 MiB, sends `fetch` requests with `redirect: 'manual'`, a timeout, and no credentials/body, and cancels response bodies. It compares status and content type only.
+- `mapApiFailuresToFindings` creates deterministic `fnd_api_*` findings: 5xx high, 4xx medium, 3xx low, request failures medium, and content-type mismatches low. Evidence and reproduction steps are non-destructive.
+
 ### `@uwqa/evidence`
 
 - `EvidenceStore` writes content-addressed artifacts as `<sha256>.<ext>` and returns schema-validated references with project-relative POSIX paths, size, and creation time.
@@ -149,8 +165,9 @@ Bounded breadth-first crawl:
 ### `@uwqa/runner`
 
 - `runAccessibilityAudit` validates the base URL (no credentials), confines the output directory, launches one browser session, and drives the crawler.
-- Per page: axe evidence is written when accessibility is enabled; a viewport screenshot is written when violations exist. Evidence is content-addressed with SHA-256 and stored under the run's `evidence/` directory, with an index.
-- After the primary crawl, optional phase passes run in order: responsive, visual, compatibility, and performance. Each receives the primary browser, crawl pages, provider, evidence store, collector, clock, and abort signal.
+- Per page: axe evidence is written when accessibility is enabled; a viewport screenshot is written when violations exist. Passive security checks run during the same crawl using navigation headers plus an in-page probe, write evidence only for pages with issues, and do not duplicate navigation. Evidence is content-addressed with SHA-256 and stored under the run's `evidence/` directory, with an index.
+- After the primary crawl, optional phase passes run in order: responsive, visual, compatibility, performance, and API contract checks. Each receives the primary browser, crawl pages, provider, evidence store, collector, clock, and abort signal. API checks run after the browser session closes and use an injectable `fetch`.
+- Security page coverage is capped by `security.maxPages`; API coverage is capped by `api.maxOperations` and bounded by a per-request timeout. Security and API warnings are recorded without turning a module failure into a pass.
 - Responsive and visual passes launch per configured viewport; visual never writes baselines. Compatibility reuses the primary crawl for the primary engine and crawls separately for other engines; capability failures become `unavailable`. Performance calls an injectable Lighthouse runner (default `runLighthouse`) and caps pages.
 - SECURITY, CANCELLED, and TIMEOUT errors propagate; other module failures become warnings and the module section is omitted, keeping the rest of the run honest.
 - Report URLs, finding URLs, evidence descriptions, and axe result URLs are redacted. Page titles, selectors, axe markup, and screenshots remain page-derived data and are treated as sensitive artifacts.
@@ -162,7 +179,7 @@ Bounded breadth-first crawl:
 
 Commander program with injectable I/O for tests. `exitOverride` maps Commander errors to exit code 2; `UwqaError` maps to 2 for usage/config/not-found and 3 otherwise. Commands: `init`, `inspect`, `tools`, `config`, `scan`, `run`, `report`, `visual approve`, and `findings list|update`. `scan` and `run` exit 3 when the report status is `failed` (no page could be audited).
 
-- `run` selects enabled modules from configuration and module ids, reconciles findings, rewrites the canonical JSON report with lifecycle statuses, saves the store, verifies evidence, and renders configured Markdown/HTML. `--viewports` and `--browsers` override the module lists for that run.
+- `run` selects enabled modules from configuration and module ids (including `security` and `api`), detects Semgrep/ZAP/Trivy availability when enabled, reconciles findings, rewrites the canonical JSON report with lifecycle statuses, saves the store, verifies evidence, and renders configured Markdown/HTML. `--viewports` and `--browsers` override the module lists for that run.
 - `report` selects an explicit or latest valid run, overlays current lifecycle statuses, verifies evidence, and writes or prints a report. Explicit `--output` files are not overwritten without `--force`.
 - `visual approve` requires `--confirm`, re-verifies each screenshot's evidence hash and size, and writes baselines through `writeVisualBaselines`.
 - `findings` lists or transitions persisted records; invalid transitions are usage errors.
@@ -192,12 +209,16 @@ uwqa scan
 
 uwqa run
   -> everything scan does, with the primary crawl reused by later passes
+  -> during crawl, passive security (when enabled): navigation headers + DOM probe
+       -> fnd_sec_* findings, evidence only for pages with issues
   -> responsive pass: probe each configured viewport -> fnd_resp_* findings
   -> visual pass: capture per viewport -> compare to baselines -> fnd_vis_* findings
        (baselines are read only; a run never writes them)
   -> compatibility pass: reuse primary engine crawl, crawl others
        -> unavailable engines recorded as unavailable, not passes
   -> performance pass: injectable Lighthouse runner -> budgets -> fnd_perf_* findings
+  -> API pass (when enabled): local OpenAPI/Swagger JSON + GET/HEAD only
+       -> status/content-type comparisons -> fnd_api_* findings
   -> load findings.json and reconcile by deterministic ID
   -> rewrite report.json with lifecycle statuses and optional module sections
   -> save findings.json atomically

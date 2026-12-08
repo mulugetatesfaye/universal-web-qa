@@ -1,6 +1,6 @@
 # Scanning
 
-`uwqa scan` runs the isolated accessibility slice: it crawls an authorized, running site with headless Chromium and runs axe-core on each successfully loaded page at a single viewport, writing only `report.json`. `uwqa run` performs the same accessibility audit plus enabled responsive, performance, visual, and compatibility passes, persistent finding reconciliation, evidence verification, and report rendering; see `reporting.md`.
+`uwqa scan` runs the isolated accessibility slice: it crawls an authorized, running site with headless Chromium and runs axe-core on each successfully loaded page at a single viewport, writing only `report.json`. `uwqa run` performs the same accessibility audit plus enabled responsive, performance, visual, compatibility, passive security, and API contract passes, persistent finding reconciliation, evidence verification, and report rendering; see `reporting.md`.
 
 ## Prerequisites
 
@@ -36,8 +36,12 @@ After the primary crawl, these passes run when their module is enabled and confi
 | Visual | Screenshots each configured viewport, compares to approved baselines, writes mismatch findings | No baseline → warning; browser unavailable → capability error |
 | Compatibility | Reuses the primary crawl for the primary engine, crawls other configured engines, records page failures per engine | Engine binary missing → `unavailable` |
 | Performance | Runs Lighthouse on up to `performance.maxPages` pages and evaluates budgets | Lighthouse/Chrome missing → `unavailable` |
+| Security (passive) | Reads navigation headers and a DOM probe during the crawl for CSP, HSTS, frame protection, XCTO, Referrer-Policy, Permissions-Policy, mixed content, and insecure form actions | Probe failure → partial page result/warning |
+| API | Reads a local JSON OpenAPI 3.x/Swagger 2.0 spec and sends same-origin GET/HEAD requests with no credentials/body/redirects; compares status and content type | Spec missing/invalid/out of scope → `unavailable` |
 
 A run never writes visual baselines. Baseline updates require `uwqa visual approve <runId> --confirm`.
+
+Passive security checks do not duplicate navigation and never run active scanners. Semgrep, ZAP, and Trivy are recorded as `detection-only`, never executed. API checks skip operations with path parameters, required parameters, authentication, unresolved `$ref` parameters, external targets, or no documented responses; skipped counts and zero coverage are reported as warnings, not passes. API bodies are not validated.
 
 ## Command
 

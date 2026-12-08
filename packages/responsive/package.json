@@ -1,6 +1,6 @@
 {
   "name": "@uwqa/responsive",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Multi-viewport responsive layout checks for Universal Web QA.",
   "license": "Apache-2.0",

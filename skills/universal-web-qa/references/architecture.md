@@ -19,13 +19,15 @@ Universal Web QA is a pnpm monorepo. Interfaces are shared schemas; implementati
 | `@uwqa/responsive` | Multi-viewport overflow and viewport-meta probes, findings | Implemented |
 | `@uwqa/visual` | PNG comparison, baseline manifest, approval-gated baseline writes | Implemented |
 | `@uwqa/compatibility` | Cross-browser run mapping, unavailable-engine reporting, findings | Implemented |
+| `@uwqa/security` | Passive header/DOM checks, security findings, detection-only tool mapping | Implemented |
+| `@uwqa/api` | OpenAPI 3.x/Swagger 2.0 parsing, safe GET/HEAD contract checks, API findings | Implemented |
 | `@uwqa/evidence` | Content-addressed evidence store, per-run index, integrity verification | Implemented |
 | `@uwqa/findings` | Persistent lifecycle store, reconciliation, transitions, summaries | Implemented |
 | `@uwqa/reporting` | Markdown, self-contained HTML, and JSON report renderers | Implemented |
 | `@uwqa/runner` | Audit orchestration, phase passes, evidence capture, validated run reports | Implemented |
 | `uwqa` CLI | `init`, `inspect`, `tools`, `config`, `scan`, `run`, `report`, `visual approve`, `findings` | Implemented |
 
-Planned packages: SEO and API providers, passive/active security modules, diagnosis/remediation, and the MCP server. They arrive with their phases; none are stubbed with fake behavior.
+Planned capabilities: SEO/functional providers, active security scanning, diagnosis/remediation, and the MCP server. They arrive with their phases; none are stubbed with fake behavior. Semgrep/ZAP/Trivy remain detection-only.
 
 ## Execution pipeline
 
@@ -37,9 +39,9 @@ The intended end-to-end pipeline is:
 4. Route and feature inventory — static hints and crawled pages implemented; interaction discovery planned
 5. Risk-based test planning — planned
 6. Tool availability detection — **implemented** (`tools`; Lighthouse/Chrome absence becomes `unavailable`)
-7. Test execution — **partial** (accessibility, responsive, performance, visual, and cross-browser modules; functional/UI/SEO/API/security execute nothing)
-8. Evidence collection — **implemented** for axe JSON, violation screenshots, responsive and visual captures, and sanitized performance results (HAR/trace planned)
-9. Finding normalization — **implemented** for the five implemented modules; other producers planned
+7. Test execution — **partial** (accessibility, responsive, performance, visual, cross-browser, passive security, and API contract modules; functional/UI/SEO and active security execute nothing)
+8. Evidence collection — **implemented** for axe JSON, violation screenshots, responsive and visual captures, sanitized performance results, passive security observations, and sanitized API outcomes (HAR/trace and API bodies planned)
+9. Finding normalization — **implemented** for the implemented modules; other producers and active security planned
 10. Finding persistence and lifecycle — **implemented** (`run`, `findings`)
 11. Root-cause diagnosis — planned
 12. Remediation proposal — planned
@@ -73,10 +75,12 @@ scan/run:
     -> <outputDir>/runs/<runId>/report.json
 
 run adds:
+    -> during crawl, passive security headers + DOM probe -> security findings, evidence only on issues
     -> responsive pass (per configured viewport) -> responsive findings + captures
     -> visual pass (per configured viewport) -> read baselines, compare, visual findings
     -> compatibility pass (primary engine reuses crawl, others crawl per engine)
     -> performance pass (injectable Lighthouse) -> budget findings
+    -> API pass (local JSON spec, same-origin GET/HEAD only) -> status/content-type findings
     -> reconcile <outputDir>/findings.json by deterministic finding ID
     -> save canonical report.json with lifecycle statuses and module sections
     -> verify evidence hashes

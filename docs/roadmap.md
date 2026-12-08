@@ -42,12 +42,12 @@ Every phase must leave the repository buildable, type-checked, and tested. Featu
 - [x] Visual regression with explicit, approval-gated baseline updates (`uwqa visual approve --confirm`)
 - [x] Cross-browser matrix support (Chromium/Firefox/WebKit; missing engines report `unavailable`)
 
-## Phase 5 — Security and API (explicit authorization required)
+## Phase 5 — Security and API (passive checks complete; active scanning not implemented)
 
-- [ ] Passive security checks by default
-- [ ] Active scanning behind separate authorization and scope limits
-- [ ] API contract checks (OpenAPI) with non-destructive requests
-- [ ] Detection-only integrations for Semgrep, ZAP, Trivy
+- [x] Passive security checks by default (response headers plus DOM probe during crawl)
+- [ ] Active scanning behind separate authorization and scope limits (configuration switch exists; no scanner is implemented or executed)
+- [x] API contract checks (JSON OpenAPI 3.x / Swagger 2.0) with same-origin GET/HEAD requests only
+- [x] Detection-only integrations for Semgrep, ZAP, Trivy
 
 ## Phase 6 — Remediation workflow
 
@@ -64,7 +64,7 @@ Every phase must leave the repository buildable, type-checked, and tested. Featu
 - [ ] Load/stress testing (k6) behind explicit authorization
 - [ ] Distribution: npm packages, skill packaging, docs site
 
-## Known limitations (Phase 4)
+## Known limitations (Phase 5)
 
 - Accessibility scans check each page at one viewport per run and axe-core's automated rules only; `incomplete` results need manual review and a scan is not WCAG certification.
 - No authentication, cookies, or session support; credentialed base URLs are rejected.
@@ -79,5 +79,11 @@ Every phase must leave the repository buildable, type-checked, and tested. Featu
 - Responsive checks cover layout overflow and the viewport meta tag at configured widths; they do not test touch, gestures, or device-specific behavior.
 - Visual regression compares 8-bit RGB/RGBA non-interlaced PNGs with a tolerance; fonts, antialiasing, and animated content can cause noise, and baselines are updated only by explicit approval.
 - Cross-browser coverage is bounded by installed engines; unavailable engines are recorded as unavailable, never as passes. Interactive or authenticated flows are still out of scope.
-- SEO, API, security, remediation, and MCP workflows remain later phases.
+- Security checks are passive only: header presence/effectiveness heuristics and loaded-DOM observations. They do not detect every header misconfiguration, verify policy effectiveness, test authentication/authorization, or run active scanners such as ZAP. Findings are not a security certification.
+- Mixed content and insecure form observations are capped per page; security evidence is written only when issues are found. Pages beyond `security.maxPages` are reported as truncated.
+- Active security scanning is not implemented. `allowActiveScanning` only validates that authorized targets are listed, and a run warns that passive checks were performed instead.
+- Semgrep, ZAP, and Trivy integration is detection-only. The tools are never executed, and their results are never included.
+- API checks require a local JSON OpenAPI 3.x or Swagger 2.0 spec. YAML, remote specs, and specs outside the project root are refused. Only same-origin GET/HEAD operations without path parameters, required parameters, authentication, or request bodies are checked; status and content type are compared, not response bodies or schemas.
+- API coverage can be zero for heavily authenticated or parameterized specs; this is reported as partial with a zero-coverage warning, not as a pass.
+- SEO, functional checks, remediation, and MCP workflows remain later phases.
 - Windows `.bat`/`.cmd` launchers cannot be probed without a shell and report as `missing`.

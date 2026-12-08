@@ -20,6 +20,8 @@
       "@uwqa/browser": ["packages/browser/src/index.ts"],
       "@uwqa/crawler": ["packages/crawler/src/index.ts"],
       "@uwqa/accessibility": ["packages/accessibility/src/index.ts"],
+      "@uwqa/api": ["packages/api/src/index.ts"],
+      "@uwqa/security": ["packages/security/src/index.ts"],
       "@uwqa/evidence": ["packages/evidence/src/index.ts"],
       "@uwqa/findings": ["packages/findings/src/index.ts"],
       "@uwqa/reporting": ["packages/reporting/src/index.ts"],

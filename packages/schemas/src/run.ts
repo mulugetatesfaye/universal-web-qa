@@ -144,6 +144,101 @@ export const compatibilityReportSchema = z.strictObject({
   browsers: z.array(compatibilityBrowserResultSchema).min(1).max(3),
 });
 
+export const securityHeaderStateSchema = z.enum(['present', 'missing', 'not-applicable']);
+
+export const securityPageHeadersSchema = z.strictObject({
+  contentSecurityPolicy: z.enum(['header', 'meta', 'missing', 'unknown']),
+  strictTransportSecurity: securityHeaderStateSchema,
+  xContentTypeOptions: securityHeaderStateSchema,
+  frameProtection: securityHeaderStateSchema,
+  referrerPolicy: securityHeaderStateSchema,
+  permissionsPolicy: securityHeaderStateSchema,
+});
+
+export const securityMixedContentSchema = z.strictObject({
+  tag: z.string().min(1).max(32),
+  kind: z.enum(['active', 'passive']),
+  url: z.string().min(1).max(2_048),
+});
+
+export const securityFormSchema = z.strictObject({
+  action: z.string().min(1).max(2_048),
+  method: z.string().min(1).max(16),
+  hasPassword: z.boolean(),
+});
+
+export const securityPageResultSchema = z.strictObject({
+  url: httpUrlSchema,
+  headers: securityPageHeadersSchema,
+  mixedContent: z.array(securityMixedContentSchema).max(10),
+  insecureForms: z.array(securityFormSchema).max(10),
+  evidenceId: z.string().min(1).max(64).optional(),
+  error: z.string().min(1).max(1_000).optional(),
+});
+
+export const securityIntegrationSchema = z.strictObject({
+  id: z.enum(['semgrep', 'zap', 'trivy']),
+  name: z.string().min(1).max(128),
+  mode: z.literal('detection-only'),
+  status: z.enum(['available', 'missing', 'error']),
+  available: z.boolean(),
+  version: z.string().min(1).max(64).optional(),
+  error: z.string().min(1).max(500).optional(),
+});
+
+export const securityReportSchema = z.strictObject({
+  status: z.enum(['completed', 'partial']),
+  scanMode: z.literal('passive'),
+  activeScanning: z.literal('not-run'),
+  checked: countSchema,
+  pagesWithIssues: countSchema,
+  truncated: z.boolean(),
+  pages: z.array(securityPageResultSchema).max(10_000),
+  integrations: z.array(securityIntegrationSchema).max(3),
+});
+
+export const apiOperationResultSchema = z.strictObject({
+  method: z.enum(['GET', 'HEAD']),
+  path: z.string().regex(/^\//, 'API path must start with "/"').max(2_048),
+  url: httpUrlSchema,
+  outcome: z.enum(['passed', 'failed']),
+  httpStatus: z.number().int().min(100).max(599).optional(),
+  expectedStatuses: z.array(z.string().min(1).max(16)).max(32),
+  contentType: z.string().min(1).max(256).optional(),
+  error: z.string().min(1).max(1_000).optional(),
+});
+
+export const apiSkipReasonSchema = z.enum([
+  'path-parameters',
+  'required-parameters',
+  'authentication',
+  'unresolved-reference',
+  'no-responses',
+  'external-target',
+  'operation-limit',
+]);
+
+export const apiSkipSummarySchema = z.strictObject({
+  reason: apiSkipReasonSchema,
+  count: countSchema,
+});
+
+export const apiReportSchema = z.strictObject({
+  status: z.enum(['completed', 'partial', 'unavailable']),
+  specPath: z.string().min(1).max(1_024),
+  specVersion: z.enum(['openapi-3', 'swagger-2']).optional(),
+  baseUrl: httpUrlSchema,
+  operationsInSpec: countSchema,
+  getHeadOperations: countSchema,
+  checked: countSchema,
+  passed: countSchema,
+  failed: countSchema,
+  skipped: countSchema,
+  skipReasons: z.array(apiSkipSummarySchema).max(8),
+  operations: z.array(apiOperationResultSchema).max(500),
+  unavailableReason: z.string().min(1).max(1_000).optional(),
+});
+
 export const runReportSchema = z.strictObject({
   schemaVersion: z.literal(1),
   runId: z.string().min(1).max(64),
@@ -190,6 +285,8 @@ export const runReportSchema = z.strictObject({
   responsive: responsiveReportSchema.optional(),
   visual: visualReportSchema.optional(),
   compatibility: compatibilityReportSchema.optional(),
+  security: securityReportSchema.optional(),
+  api: apiReportSchema.optional(),
   pages: z.array(pageRunReportSchema).max(10_000),
   findings: z.array(findingSchema).max(5_000),
   evidence: z.array(evidenceRefSchema).max(20_000),
@@ -206,5 +303,13 @@ export type VisualCapture = z.infer<typeof visualCaptureSchema>;
 export type VisualReport = z.infer<typeof visualReportSchema>;
 export type CompatibilityBrowserResult = z.infer<typeof compatibilityBrowserResultSchema>;
 export type CompatibilityReport = z.infer<typeof compatibilityReportSchema>;
+export type SecurityHeaderState = z.infer<typeof securityHeaderStateSchema>;
+export type SecurityPageHeaders = z.infer<typeof securityPageHeadersSchema>;
+export type SecurityPageResult = z.infer<typeof securityPageResultSchema>;
+export type SecurityIntegration = z.infer<typeof securityIntegrationSchema>;
+export type SecurityReport = z.infer<typeof securityReportSchema>;
+export type ApiOperationResult = z.infer<typeof apiOperationResultSchema>;
+export type ApiSkipReason = z.infer<typeof apiSkipReasonSchema>;
+export type ApiReport = z.infer<typeof apiReportSchema>;
 export type PageRunReport = z.infer<typeof pageRunReportSchema>;
 export type RunReport = z.infer<typeof runReportSchema>;
