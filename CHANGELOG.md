@@ -2,6 +2,43 @@
 
 All notable changes are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-08
+
+### Added
+
+- `@uwqa/performance`: optional, dynamically loaded Lighthouse execution with Chrome launching, normalized scores and core Web Vitals (LCP, CLS, TBT, FCP, Speed Index, total bytes), configurable budgets, and deterministic `fnd_perf_*` findings. Missing tooling raises `CapabilityError` and reports `unavailable`.
+- `@uwqa/responsive`: in-page multi-viewport probes for horizontal overflow and viewport meta correctness, with `fnd_resp_*` findings at configured widths from 360 to 1440.
+- `@uwqa/visual`: dependency-free PNG decoding and comparison (8-bit RGB/RGBA, `node:zlib`), a SHA/size-verified baseline manifest, atomic baseline writes, and `fnd_vis_*` mismatch findings. Runs never write baselines.
+- `@uwqa/compatibility`: cross-browser crawl per engine with `fnd_comp_*` findings; missing engines are recorded as `unavailable`.
+- Runner phase passes after the primary crawl, module options (`accessibility`, browser engine, viewports, budgets), and optional `performance`, `responsive`, `visual`, and `compatibility` report sections.
+- `uwqa visual approve [runId] --confirm` command: the only path that writes visual baselines, after re-verifying screenshot hashes and sizes.
+- `uwqa run` flags for module selection, `--viewports`, and `--browsers`; Markdown and HTML reports render performance, responsive, visual, and compatibility sections with dynamic scope statements.
+- Config sections and defaults for `performance`, `responsive`, `visual`, `compatibility`, and six documented viewports.
+- Tests for performance budgets, responsive probes, PNG comparison and baselines, runner phase passes, rendering, and CLI approval/unavailability flows.
+- Agent Skill references updated for multi-module audits, reporting, safety, and architecture.
+
+### Changed
+
+- Report limitations are now conditional: reports describe the viewports, engines, budgets, and baselines actually used instead of a fixed single-viewport statement.
+- `uwqa run` JSON output remains the `{ report, lifecycle, findingStore, artifacts }` envelope; the report gains optional module sections without a schema version bump.
+- Test suite expanded to 170 passing tests plus two skipped opt-in browser tests.
+- Version bumped to `0.4.0` across packages.
+
+### Security
+
+- Visual baselines are updated only by `uwqa visual approve --confirm`; runs and `--yes` cannot change them.
+- Lighthouse is optional and never installed automatically; its raw report is not persisted, only sanitized scores, metrics, and budget outcomes.
+- Compatibility and performance capability gaps are reported as `unavailable`, never as passes.
+- Evidence, including responsive and visual captures, stays content-addressed, path-confined, and subject to integrity verification.
+
+### Known limitations
+
+- Performance uses lab Lighthouse measurements only; no field data or CI variance controls.
+- Responsive checks cover layout overflow and viewport meta only, not touch or device-specific behavior.
+- Visual comparison is limited to non-interlaced 8-bit RGB/RGBA PNGs and can be noisy across fonts and antialiasing.
+- Cross-browser coverage depends on installed engines; interactive and authenticated flows remain out of scope.
+- No authentication, verification runs for `fixed`/`verified`, remediation, or MCP server yet.
+
 ## [0.3.0] - 2026-12-08
 
 ### Added

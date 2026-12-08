@@ -1,6 +1,11 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { Viewport } from '@uwqa/schemas';
+import type {
+  BrowserEngine,
+  PerformanceBudgets,
+  PerformanceFormFactor,
+  Viewport,
+} from '@uwqa/schemas';
 import {
   derivePriority,
   runReportSchema,
@@ -9,6 +14,15 @@ import {
   type PageRunReport,
   type RunReport,
 } from '@uwqa/schemas';
+import type { LighthouseRunner } from '@uwqa/performance';
+import {
+  runCompatibilityPass,
+  runPerformancePass,
+  runResponsivePass,
+  runVisualPass,
+  type AuditCollector,
+  type PhaseContext,
+} from './phases.js';
 import { createPlaywrightBrowserProvider, type BrowserProvider } from '@uwqa/browser';
 import { EvidenceStore } from '@uwqa/evidence';
 import { crawlSite, type CrawlPageRecord } from '@uwqa/crawler';
@@ -21,6 +35,7 @@ import {
 import {
   ExecutionError,
   createRunId,
+  isUwqaError,
   redactUrlCredentials,
   resolveWithin,
   toErrorMessage,
@@ -34,6 +49,7 @@ const MAX_WARNINGS = 200;
 const MAX_ACCESSIBILITY_ERROR_CHARS = 1_000;
 const MAX_WARNING_DETAIL_CHARS = 200;
 const MAX_WARNING_CHARS = 1_024;
+
 const SUPPRESSED_WARNINGS_MESSAGE = 'Additional warnings were suppressed (limit 200).';
 
 export interface AuditCrawlOptions {
@@ -44,6 +60,29 @@ export interface AuditCrawlOptions {
   allowExternalDomains: readonly string[];
 }
 
+export interface ResponsiveModuleOptions {
+  viewports: readonly Viewport[];
+  failOnOverflow: boolean;
+}
+
+export interface PerformanceModuleOptions {
+  maxPages: number;
+  formFactor: PerformanceFormFactor;
+  budgets: PerformanceBudgets;
+  runner?: LighthouseRunner;
+  timeoutMs?: number;
+}
+
+export interface VisualModuleOptions {
+  baselineDir: string;
+  viewports: readonly Viewport[];
+  threshold: number;
+}
+
+export interface CompatibilityModuleOptions {
+  browsers: readonly BrowserEngine[];
+}
+
 export interface AccessibilityAuditOptions {
   projectRoot: string;
   outputDir: string;
@@ -52,6 +91,12 @@ export interface AccessibilityAuditOptions {
   crawl: AuditCrawlOptions;
   provider?: BrowserProvider;
   axe?: AxeCoreBundle;
+  accessibility?: boolean;
+  browser?: BrowserEngine;
+  responsive?: ResponsiveModuleOptions;
+  performance?: PerformanceModuleOptions;
+  visual?: VisualModuleOptions;
+  compatibility?: CompatibilityModuleOptions;
   signal?: AbortSignal;
   now?: () => Date;
 }
@@ -104,14 +149,18 @@ export async function runAccessibilityAudit(options: AccessibilityAuditOptions):
   await mkdir(evidenceDir, { recursive: true });
   const evidenceStore = new EvidenceStore({ projectRoot: options.projectRoot, evidenceDir });
 
-  const bundle = options.axe ?? (await loadAxeCoreBundle());
+  const accessibility = options.accessibility !== false;
+  const bundle = accessibility ? (options.axe ?? (await loadAxeCoreBundle())) : undefined;
   const provider = options.provider ?? createPlaywrightBrowserProvider();
+  const primaryBrowser = options.browser ?? 'chromium';
   const session = await provider.launch({
     viewport: options.viewport,
+    browser: primaryBrowser,
     ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
 
   const browser = { name: session.browserName, version: session.browserVersion };
+  const browserVersion = session.browserVersion;
   const findings: Finding[] = [];
   const evidence: EvidenceRef[] = [];
   const warnings: string[] = [];
@@ -122,7 +171,20 @@ export async function runAccessibilityAudit(options: AccessibilityAuditOptions):
       warnings.push(SUPPRESSED_WARNINGS_MESSAGE);
     }
   };
+  const collector: AuditCollector = {
+    addWarning,
+    addEvidence: (ref) => {
+      if (!evidence.some((item) => item.id === ref.id)) evidence.push(ref);
+    },
+    addFinding: (finding) => {
+      if (findings.length < MAX_FINDINGS) findings.push(finding);
+      else addWarning(`Finding limit ${MAX_FINDINGS} reached; additional findings were not recorded`);
+    },
+  };
   const audits = new Map<string, PageAccessibilityState>();
+  if (!accessibility) {
+    addWarning('The accessibility module was disabled; no accessibility audit was performed.');
+  }
 
   let crawlPages: CrawlPageRecord[] = [];
   let limitReached = false;
@@ -139,6 +201,8 @@ export async function runAccessibilityAudit(options: AccessibilityAuditOptions):
       onPage: async (pageRecord, browserPage) => {
         const pageUrl = redactUrlCredentials(pageRecord.url);
         const state: PageAccessibilityState = { audited: false, violations: 0, incomplete: 0 };
+        audits.set(pageRecord.url, state);
+        if (bundle === undefined) return;
 
         try {
           const audit = await runAxeOnPage(browserPage, bundle);
@@ -211,6 +275,58 @@ export async function runAccessibilityAudit(options: AccessibilityAuditOptions):
     addWarning(`${pagesFailed} page(s) failed to load and were not audited.`);
   }
 
+  const phaseContext: PhaseContext = {
+    runId,
+    projectRoot: options.projectRoot,
+    baseUrl,
+    viewport: options.viewport,
+    browser: primaryBrowser,
+    browserVersion,
+    crawl: options.crawl,
+    pages: crawlPages,
+    provider,
+    evidenceStore,
+    collector,
+    now,
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+  };
+
+  const runPhase = async <T>(label: string, work: () => Promise<T>): Promise<T | undefined> => {
+    try {
+      return await work();
+    } catch (error) {
+      if (
+        isUwqaError(error) &&
+        (error.code === 'SECURITY' || error.code === 'CANCELLED' || error.code === 'TIMEOUT')
+      ) {
+        throw error;
+      }
+      addWarning(`${label} module failed: ${truncateText(toErrorMessage(error), MAX_WARNING_DETAIL_CHARS)}`);
+      return undefined;
+    }
+  };
+
+  const responsive =
+    options.responsive === undefined
+      ? undefined
+      : await runPhase('Responsive', () => runResponsivePass(phaseContext, options.responsive as ResponsiveModuleOptions));
+  const visual =
+    options.visual === undefined
+      ? undefined
+      : await runPhase('Visual', () => runVisualPass(phaseContext, options.visual as VisualModuleOptions));
+  const compatibility =
+    options.compatibility === undefined
+      ? undefined
+      : await runPhase('Compatibility', () =>
+          runCompatibilityPass(phaseContext, options.compatibility as CompatibilityModuleOptions),
+        );
+  const performance =
+    options.performance === undefined
+      ? undefined
+      : await runPhase('Performance', () =>
+          runPerformancePass(phaseContext, options.performance as PerformanceModuleOptions),
+        );
+
   const pages: PageRunReport[] = crawlPages.map((page) => {
     const state = audits.get(page.url) ?? { audited: false, violations: 0, incomplete: 0 };
     return {
@@ -250,7 +366,11 @@ export async function runAccessibilityAudit(options: AccessibilityAuditOptions):
     baseUrl: redactUrlCredentials(baseUrl),
     viewport: options.viewport,
     browser,
-    ...(bundle.version === undefined ? {} : { axeCoreVersion: bundle.version }),
+    ...(bundle === undefined || bundle.version === undefined ? {} : { axeCoreVersion: bundle.version }),
+    ...(responsive === undefined ? {} : { responsive }),
+    ...(visual === undefined ? {} : { visual }),
+    ...(compatibility === undefined ? {} : { compatibility }),
+    ...(performance === undefined ? {} : { performance }),
     crawl: {
       maxPages: options.crawl.maxPages,
       maxDepth: options.crawl.maxDepth,

@@ -38,10 +38,14 @@ interface PwBrowser {
   close(): Promise<void>;
 }
 
+interface PwLauncher {
+  launch(options?: Record<string, unknown>): Promise<PwBrowser>;
+}
+
 interface PwModule {
-  chromium: {
-    launch(options?: Record<string, unknown>): Promise<PwBrowser>;
-  };
+  chromium: PwLauncher;
+  firefox: PwLauncher;
+  webkit: PwLauncher;
 }
 
 export type PlaywrightLoader = () => Promise<unknown>;
@@ -118,27 +122,33 @@ export function createPlaywrightBrowserProvider(options: PlaywrightProviderOptio
       } catch (error) {
         if (isMissingDependencyError(error)) {
           throw new CapabilityError(
-            'Playwright is not installed. install it with: pnpm add -D playwright && pnpm exec playwright install chromium',
+            'Playwright is not installed. Install it with: pnpm add -D playwright && pnpm exec playwright install chromium firefox webkit',
             { cause: error },
           );
         }
         throw new ExecutionError(`Unable to load Playwright: ${toErrorMessage(error)}`, { cause: error });
       }
 
+      const engine = launchOptions.browser ?? 'chromium';
+      const launcher = playwright[engine];
+      if (launcher === undefined) {
+        throw new CapabilityError(`Playwright does not expose the "${engine}" browser engine`);
+      }
+
       let browser: PwBrowser;
       try {
-        browser = await playwright.chromium.launch({
+        browser = await launcher.launch({
           headless: true,
           timeout: launchOptions.timeoutMs ?? DEFAULT_LAUNCH_TIMEOUT_MS,
         });
       } catch (error) {
         if (isMissingBrowserError(error)) {
           throw new CapabilityError(
-            'Playwright is installed but its Chromium browser is not. Run: pnpm exec playwright install chromium',
+            `Playwright is installed but its ${engine} browser is not. Run: pnpm exec playwright install ${engine}`,
             { cause: error },
           );
         }
-        throw new ExecutionError(`Unable to launch Chromium: ${toErrorMessage(error)}`, { cause: error });
+        throw new ExecutionError(`Unable to launch ${engine}: ${toErrorMessage(error)}`, { cause: error });
       }
 
       let context: PwContext;
@@ -155,7 +165,7 @@ export function createPlaywrightBrowserProvider(options: PlaywrightProviderOptio
 
       let closed = false;
       return {
-        browserName: 'chromium',
+        browserName: engine,
         browserVersion: browser.version(),
 
         async newPage(): Promise<BrowserPage> {

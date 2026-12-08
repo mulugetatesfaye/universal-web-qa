@@ -5,13 +5,39 @@
     "outDir": "dist",
     "tsBuildInfoFile": "dist/.tsbuildinfo"
   },
-  "include": ["src"],
+  "include": [
+    "src"
+  ],
   "references": [
-    { "path": "../accessibility" },
-    { "path": "../browser" },
-    { "path": "../crawler" },
-    { "path": "../evidence" },
-    { "path": "../schemas" },
-    { "path": "../shared" }
+    {
+      "path": "../accessibility"
+    },
+    {
+      "path": "../browser"
+    },
+    {
+      "path": "../compatibility"
+    },
+    {
+      "path": "../crawler"
+    },
+    {
+      "path": "../evidence"
+    },
+    {
+      "path": "../performance"
+    },
+    {
+      "path": "../responsive"
+    },
+    {
+      "path": "../schemas"
+    },
+    {
+      "path": "../shared"
+    },
+    {
+      "path": "../visual"
+    }
   ]
 }

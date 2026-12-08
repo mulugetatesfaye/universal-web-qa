@@ -1,0 +1,29 @@
+{
+  "name": "@uwqa/visual",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Approval-gated visual baselines and PNG comparison for Universal Web QA.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@uwqa/schemas": "workspace:*",
+    "@uwqa/shared": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

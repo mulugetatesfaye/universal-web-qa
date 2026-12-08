@@ -26,6 +26,20 @@ export const viewportSchema = z.strictObject({
   height: z.number().int().min(240).max(4320),
 });
 
+export const browserEngineSchema = z.enum(['chromium', 'firefox', 'webkit']);
+
+export const performanceFormFactorSchema = z.enum(['mobile', 'desktop']);
+
+export const performanceBudgetsSchema = z.strictObject({
+  performanceScore: z.number().min(0).max(100).optional(),
+  lcpMs: z.number().int().min(1).max(120_000).optional(),
+  cls: z.number().min(0).max(1).optional(),
+  tbtMs: z.number().int().min(0).max(120_000).optional(),
+  fcpMs: z.number().int().min(1).max(120_000).optional(),
+  speedIndexMs: z.number().int().min(1).max(120_000).optional(),
+  totalBytes: z.number().int().min(1).max(1_000_000_000).optional(),
+});
+
 const httpUrlSchema = z.url().refine((value) => {
   try {
     const protocol = new URL(value).protocol;
@@ -52,6 +66,27 @@ export const configSchema = z.strictObject({
     allowExternalDomains: z.array(z.string().min(1).max(253)),
   }),
   viewports: z.array(viewportSchema).min(1).max(32),
+  performance: z.strictObject({
+    enabled: z.boolean(),
+    maxPages: z.number().int().min(1).max(1_000),
+    formFactor: performanceFormFactorSchema,
+    budgets: performanceBudgetsSchema,
+  }),
+  responsive: z.strictObject({
+    enabled: z.boolean(),
+    viewports: z.array(z.string().min(1).max(64)).min(1).max(32),
+    failOnOverflow: z.boolean(),
+  }),
+  visual: z.strictObject({
+    enabled: z.boolean(),
+    baselineDir: z.string().min(1).max(1024),
+    viewports: z.array(z.string().min(1).max(64)).min(1).max(32),
+    threshold: z.number().min(0).max(1),
+  }),
+  compatibility: z.strictObject({
+    enabled: z.boolean(),
+    browsers: z.array(browserEngineSchema).min(1).max(3),
+  }),
   security: z.strictObject({
     passiveOnly: z.boolean(),
     allowActiveScanning: z.boolean(),
@@ -76,4 +111,7 @@ export type ModuleId = z.infer<typeof moduleIdSchema>;
 export type LogLevel = z.infer<typeof logLevelSchema>;
 export type ReportFormat = z.infer<typeof reportFormatSchema>;
 export type Viewport = z.infer<typeof viewportSchema>;
+export type BrowserEngine = z.infer<typeof browserEngineSchema>;
+export type PerformanceFormFactor = z.infer<typeof performanceFormFactorSchema>;
+export type PerformanceBudgets = z.infer<typeof performanceBudgetsSchema>;
 export type UwqaConfig = z.infer<typeof configSchema>;

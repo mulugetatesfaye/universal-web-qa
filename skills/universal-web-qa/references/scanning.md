@@ -1,13 +1,14 @@
-# Accessibility scanning
+# Scanning
 
-`uwqa scan` is the isolated test-execution command in this build. It crawls an authorized, running site with headless Chromium and runs axe-core on each successfully loaded page at a single viewport. `uwqa run` performs the same audit plus persistent finding reconciliation, evidence verification, and report rendering; see `reporting.md`.
+`uwqa scan` runs the isolated accessibility slice: it crawls an authorized, running site with headless Chromium and runs axe-core on each successfully loaded page at a single viewport, writing only `report.json`. `uwqa run` performs the same accessibility audit plus enabled responsive, performance, visual, and compatibility passes, persistent finding reconciliation, evidence verification, and report rendering; see `reporting.md`.
 
 ## Prerequisites
 
 - Node.js 22+ and a built CLI (`pnpm build`).
 - Playwright with Chromium installed: `pnpm exec playwright install chromium`. Installing a browser is a download; ask the user before running it.
+- Optional: Firefox and WebKit for the cross-browser matrix (`pnpm exec playwright install firefox webkit`), and `lighthouse` plus `chrome-launcher` in the project for performance. Neither is installed automatically; absence is reported as `unavailable`.
 - The site is already running and its base URL is reachable.
-- Configuration allows crawling (`crawl.enabled`) and includes the `accessibility` module.
+- Configuration allows crawling (`crawl.enabled`); for `scan`, the `accessibility` module must be included.
 - The user is authorized to test the target. Authentication is not supported.
 
 ## What a scan does
@@ -24,6 +25,19 @@
 5. Writes evidence and findings, then validates and saves the run report.
 
 No forms are submitted, no buttons are clicked, no credentials are used, and no active security tests run.
+
+## What `uwqa run` adds
+
+After the primary crawl, these passes run when their module is enabled and configured:
+
+| Pass | What it does | Missing capability |
+| --- | --- | --- |
+| Responsive | Probes each configured viewport for horizontal overflow and viewport meta; findings plus captures | Browser unavailable → capability error |
+| Visual | Screenshots each configured viewport, compares to approved baselines, writes mismatch findings | No baseline → warning; browser unavailable → capability error |
+| Compatibility | Reuses the primary crawl for the primary engine, crawls other configured engines, records page failures per engine | Engine binary missing → `unavailable` |
+| Performance | Runs Lighthouse on up to `performance.maxPages` pages and evaluates budgets | Lighthouse/Chrome missing → `unavailable` |
+
+A run never writes visual baselines. Baseline updates require `uwqa visual approve <runId> --confirm`.
 
 ## Command
 
@@ -73,7 +87,7 @@ Start small (`--max-pages 10 --max-depth 1`) before broadening a scan.
 - **Incomplete** results are counted per page; they require human review and are not findings.
 - **Failed pages** (navigation errors, HTTP >= 400, redirects outside scope, axe failures) were not audited. Never describe them as passing.
 - **Crawl limits** and **accessibility errors** appear in `warnings`. If a limit was reached, coverage is incomplete.
-- Only one viewport is checked per run. Responsive behavior and visual issues are not assessed.
+- Only one viewport is checked per accessibility run. Responsive behavior, visual regressions, and visual issues are covered only by the optional module passes described above, at their configured viewports.
 - The report status is `failed` when no page could be loaded or audited; the CLI then exits `3` after writing the report.
 
 ## Failure modes
@@ -82,10 +96,13 @@ Start small (`--max-pages 10 --max-depth 1`) before broadening a scan.
 | --- | --- |
 | Capability error mentioning Playwright | Library missing; install project dependencies |
 | Capability error mentioning Chromium | Browser binary missing; ask before running `pnpm exec playwright install chromium` |
+| Compatibility section lists an engine as `unavailable` | Firefox/WebKit binary missing; that engine was not tested |
+| Performance section is `unavailable` | `lighthouse`, `chrome-launcher`, or Chrome missing; no install is automatic |
+| Visual section warns about missing baselines | No approved baseline exists yet; do not treat this as a pass |
 | `USAGE` error about credentials | Base URL contains credentials; authentication is unsupported |
 | `SECURITY` error about output | Output directory escapes the project root |
 | `Scan failed: no reachable page was audited` | Every page failed; report contains per-page errors |
 
 ## What to report to the user
 
-State the target, viewport, crawl bounds, pages visited, pages failed, audited pages, findings by severity, warnings, and report path. Mention `incomplete` counts and manual-review needs. Offer next steps that are actually available, such as a deeper scan of the same site or static project inspection; do not offer remediation or other test modules as if they exist.
+State the target, viewport(s), crawl bounds, pages visited, pages failed, audited pages, findings by module and severity, warnings, and report path. Mention `incomplete` counts and manual-review needs. State which module passes actually ran, which viewports and engines were covered, and which capabilities were `unavailable` or had no baseline. Offer next steps that are actually available, such as a deeper scan of the same site, enabling another installed module, or static project inspection; do not offer remediation or unimplemented modules as if they exist.

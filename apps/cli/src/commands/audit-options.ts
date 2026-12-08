@@ -1,4 +1,4 @@
-import type { Viewport, UwqaConfig } from '@uwqa/schemas';
+import { browserEngineSchema, type BrowserEngine, type Viewport, type UwqaConfig } from '@uwqa/schemas';
 import type { AuditCrawlOptions } from '@uwqa/runner';
 import { UsageError, resolveWithin } from '@uwqa/shared';
 import { loadCommandContext } from '../context.js';
@@ -9,6 +9,8 @@ export interface AuditOptions {
   config?: string | undefined;
   baseUrl?: string | undefined;
   viewport?: string | undefined;
+  viewports?: string | undefined;
+  browsers?: string | undefined;
   maxPages?: string | undefined;
   maxDepth?: string | undefined;
   output?: string | undefined;
@@ -61,9 +63,59 @@ function selectViewport(viewports: readonly Viewport[], label: string): Viewport
   return viewport;
 }
 
+export function selectViewports(
+  available: readonly Viewport[],
+  raw: string | undefined,
+  flag: string,
+): Viewport[] {
+  if (raw === undefined) {
+    throw new UsageError(`${flag} requires at least one viewport label`);
+  }
+  const labels = raw
+    .split(',')
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0);
+  if (labels.length === 0) {
+    throw new UsageError(`${flag} requires at least one viewport label`);
+  }
+  const selected: Viewport[] = [];
+  for (const label of labels) {
+    const viewport = selectViewport(available, label);
+    if (!selected.some((candidate) => candidate.label === viewport.label)) selected.push(viewport);
+  }
+  return selected;
+}
+
+export function selectBrowsers(raw: string | undefined, flag: string): BrowserEngine[] {
+  if (raw === undefined) {
+    throw new UsageError(`${flag} requires at least one browser engine`);
+  }
+  const values = raw
+    .split(',')
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0);
+  if (values.length === 0) {
+    throw new UsageError(`${flag} requires at least one browser engine`);
+  }
+  const browsers: BrowserEngine[] = [];
+  for (const value of values) {
+    const parsed = browserEngineSchema.safeParse(value);
+    if (!parsed.success) {
+      throw new UsageError(`${flag} accepts only chromium, firefox, and webkit`);
+    }
+    if (!browsers.includes(parsed.data)) browsers.push(parsed.data);
+  }
+  return browsers;
+}
+
+export interface AuditPreparationRequirements {
+  requireAccessibility?: boolean;
+}
+
 export async function prepareAuditCommand(
   deps: CliDependencies,
   options: AuditOptions,
+  requirements: AuditPreparationRequirements = {},
 ): Promise<PreparedAudit> {
   const context = await loadCommandContext(deps, options);
   for (const warning of context.loaded.warnings) {
@@ -74,7 +126,7 @@ export async function prepareAuditCommand(
   if (!config.crawl.enabled) {
     throw new UsageError('Crawling is disabled in configuration (crawl.enabled)');
   }
-  if (!config.modules.includes('accessibility')) {
+  if (requirements.requireAccessibility !== false && !config.modules.includes('accessibility')) {
     throw new UsageError('The accessibility module is disabled in configuration (modules)');
   }
 

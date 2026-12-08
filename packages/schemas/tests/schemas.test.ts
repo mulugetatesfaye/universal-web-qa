@@ -34,6 +34,15 @@ function validConfig(): UwqaConfig {
     logging: { level: 'info' },
     reporting: { outputDir: '.uwqa/reports', formats: ['json'] },
     remediation: { requireApproval: true, allowPatchesOutsideProject: false },
+    performance: {
+      enabled: false,
+      maxPages: 10,
+      formFactor: 'mobile',
+      budgets: { performanceScore: 90, lcpMs: 2_500, cls: 0.1, tbtMs: 200 },
+    },
+    responsive: { enabled: false, viewports: ['mobile'], failOnOverflow: true },
+    visual: { enabled: false, baselineDir: '.uwqa/visual-baselines', viewports: ['mobile'], threshold: 0.01 },
+    compatibility: { enabled: false, browsers: ['chromium'] },
   };
 }
 

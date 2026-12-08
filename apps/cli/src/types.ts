@@ -1,5 +1,6 @@
 import type { AxeCoreBundle } from '@uwqa/accessibility';
 import type { BrowserProvider } from '@uwqa/browser';
+import type { LighthouseRunner } from '@uwqa/performance';
 import type { ToolProbeContext } from '@uwqa/providers';
 
 export interface Io {
@@ -14,6 +15,7 @@ export interface CliDependencies {
   probes: ToolProbeContext | undefined;
   browserProvider: BrowserProvider | undefined;
   axeBundle: AxeCoreBundle | undefined;
+  lighthouseRunner: LighthouseRunner | undefined;
 }
 
 export interface RunCliOptions {
@@ -23,4 +25,5 @@ export interface RunCliOptions {
   probes?: ToolProbeContext;
   browserProvider?: BrowserProvider;
   axeBundle?: AxeCoreBundle;
+  lighthouseRunner?: LighthouseRunner;
 }

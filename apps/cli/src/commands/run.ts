@@ -14,7 +14,7 @@ import { runAccessibilityAudit, saveRunReport } from '@uwqa/runner';
 import { ExecutionError, UsageError, toPosixRelative } from '@uwqa/shared';
 import { renderRunSummary } from '../render.js';
 import type { CliDependencies } from '../types.js';
-import { prepareAuditCommand, type AuditOptions } from './audit-options.js';
+import { prepareAuditCommand, selectBrowsers, selectViewports, type AuditOptions } from './audit-options.js';
 
 export interface RunOptions extends AuditOptions {
   format?: string | undefined;
@@ -51,8 +51,73 @@ export async function runRunCommand(deps: CliDependencies, options: RunOptions):
     throw new UsageError('--format must be "text" or "json"');
   }
 
-  const prepared = await prepareAuditCommand(deps, options);
+  const prepared = await prepareAuditCommand(deps, options, { requireAccessibility: false });
   const formats = parseReportFormats(options.reportFormats, prepared.config.reporting.formats);
+  const modules = new Set(prepared.config.modules);
+
+  const accessibilityEnabled = modules.has('accessibility');
+  const responsiveEnabled = prepared.config.responsive.enabled && modules.has('responsive');
+  const performanceEnabled = prepared.config.performance.enabled && modules.has('performance');
+  const visualEnabled = prepared.config.visual.enabled && modules.has('ui');
+  const compatibilityEnabled = prepared.config.compatibility.enabled && modules.has('compatibility');
+
+  if (prepared.config.responsive.enabled && !modules.has('responsive')) {
+    deps.io.err('uwqa: warning: responsive.enabled is true but the responsive module is disabled; skipping\n');
+  }
+  if (prepared.config.performance.enabled && !modules.has('performance')) {
+    deps.io.err('uwqa: warning: performance.enabled is true but the performance module is disabled; skipping\n');
+  }
+  if (prepared.config.visual.enabled && !modules.has('ui')) {
+    deps.io.err('uwqa: warning: visual.enabled is true but the ui module is disabled; skipping\n');
+  }
+  if (prepared.config.compatibility.enabled && !modules.has('compatibility')) {
+    deps.io.err('uwqa: warning: compatibility.enabled is true but the compatibility module is disabled; skipping\n');
+  }
+  if (!accessibilityEnabled && !responsiveEnabled && !performanceEnabled && !visualEnabled && !compatibilityEnabled) {
+    throw new UsageError(
+      'No executable audit modules are enabled. Enable accessibility, responsive, performance, ui, or compatibility in configuration.',
+    );
+  }
+
+  const responsive =
+    responsiveEnabled
+      ? {
+          viewports: selectViewports(
+            prepared.config.viewports,
+            options.viewports ?? prepared.config.responsive.viewports.join(','),
+            'responsive viewports',
+          ),
+          failOnOverflow: prepared.config.responsive.failOnOverflow,
+        }
+      : undefined;
+  const visual = visualEnabled
+    ? {
+        baselineDir: prepared.config.visual.baselineDir,
+        viewports: selectViewports(
+          prepared.config.viewports,
+          options.viewports ?? prepared.config.visual.viewports.join(','),
+          'visual viewports',
+        ),
+        threshold: prepared.config.visual.threshold,
+      }
+    : undefined;
+  const compatibility = compatibilityEnabled
+    ? {
+        browsers: selectBrowsers(
+          options.browsers ?? prepared.config.compatibility.browsers.join(','),
+          '--browsers',
+        ),
+      }
+    : undefined;
+  const performance = performanceEnabled
+    ? {
+        maxPages: prepared.config.performance.maxPages,
+        formFactor: prepared.config.performance.formFactor,
+        budgets: prepared.config.performance.budgets,
+        ...(deps.lighthouseRunner === undefined ? {} : { runner: deps.lighthouseRunner }),
+        timeoutMs: 120_000,
+      }
+    : undefined;
 
   const result = await runAccessibilityAudit({
     projectRoot: prepared.projectRoot,
@@ -60,8 +125,13 @@ export async function runRunCommand(deps: CliDependencies, options: RunOptions):
     baseUrl: prepared.baseUrl,
     viewport: prepared.viewport,
     crawl: prepared.crawl,
+    accessibility: accessibilityEnabled,
     ...(deps.browserProvider === undefined ? {} : { provider: deps.browserProvider }),
-    ...(deps.axeBundle === undefined ? {} : { axe: deps.axeBundle }),
+    ...(deps.axeBundle === undefined || !accessibilityEnabled ? {} : { axe: deps.axeBundle }),
+    ...(responsive === undefined ? {} : { responsive }),
+    ...(visual === undefined ? {} : { visual }),
+    ...(compatibility === undefined ? {} : { compatibility }),
+    ...(performance === undefined ? {} : { performance }),
   });
 
   const now = new Date();

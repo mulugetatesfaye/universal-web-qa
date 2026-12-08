@@ -1,0 +1,29 @@
+{
+  "name": "@uwqa/responsive",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Multi-viewport responsive layout checks for Universal Web QA.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@uwqa/browser": "workspace:*",
+    "@uwqa/schemas": "workspace:*",
+    "@uwqa/shared": "workspace:*"
+  }
+}

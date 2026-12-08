@@ -5,17 +5,45 @@
     "outDir": "dist",
     "tsBuildInfoFile": "dist/.tsbuildinfo"
   },
-  "include": ["src"],
+  "include": [
+    "src"
+  ],
   "references": [
-    { "path": "../../packages/shared" },
-    { "path": "../../packages/schemas" },
-    { "path": "../../packages/config" },
-    { "path": "../../packages/providers" },
-    { "path": "../../packages/project-detector" },
-    { "path": "../../packages/core" },
-    { "path": "../../packages/evidence" },
-    { "path": "../../packages/findings" },
-    { "path": "../../packages/reporting" },
-    { "path": "../../packages/runner" }
+    {
+      "path": "../../packages/config"
+    },
+    {
+      "path": "../../packages/core"
+    },
+    {
+      "path": "../../packages/evidence"
+    },
+    {
+      "path": "../../packages/findings"
+    },
+    {
+      "path": "../../packages/performance"
+    },
+    {
+      "path": "../../packages/project-detector"
+    },
+    {
+      "path": "../../packages/providers"
+    },
+    {
+      "path": "../../packages/reporting"
+    },
+    {
+      "path": "../../packages/runner"
+    },
+    {
+      "path": "../../packages/schemas"
+    },
+    {
+      "path": "../../packages/shared"
+    },
+    {
+      "path": "../../packages/visual"
+    }
   ]
 }

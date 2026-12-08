@@ -12,16 +12,20 @@ Universal Web QA is a pnpm monorepo. Interfaces are shared schemas; implementati
 | `@uwqa/project-detector` | Filesystem scan, framework detection, route hints, env-var names, metadata | Implemented |
 | `@uwqa/providers` | Tool descriptors and capability detection (dependency/binary probes) | Detection only |
 | `@uwqa/core` | Redacting Pino logger, cancellable pipeline runner, environment info | Implemented |
-| `@uwqa/browser` | Browser/page abstraction plus a lazy Playwright Chromium provider | Implemented |
+| `@uwqa/browser` | Browser/page abstraction plus a lazy Playwright provider for Chromium, Firefox, and WebKit | Implemented |
 | `@uwqa/crawler` | Bounded breadth-first crawl with URL normalization and scope checks | Implemented |
 | `@uwqa/accessibility` | axe-core loading/injection, result validation, finding mapping | Implemented |
+| `@uwqa/performance` | Optional Lighthouse execution, metric normalization, budgets, findings | Implemented |
+| `@uwqa/responsive` | Multi-viewport overflow and viewport-meta probes, findings | Implemented |
+| `@uwqa/visual` | PNG comparison, baseline manifest, approval-gated baseline writes | Implemented |
+| `@uwqa/compatibility` | Cross-browser run mapping, unavailable-engine reporting, findings | Implemented |
 | `@uwqa/evidence` | Content-addressed evidence store, per-run index, integrity verification | Implemented |
 | `@uwqa/findings` | Persistent lifecycle store, reconciliation, transitions, summaries | Implemented |
 | `@uwqa/reporting` | Markdown, self-contained HTML, and JSON report renderers | Implemented |
-| `@uwqa/runner` | Audit orchestration, evidence capture, validated run reports | Implemented |
-| `uwqa` CLI | `init`, `inspect`, `tools`, `config`, `scan`, `run`, `report`, `findings` | Implemented |
+| `@uwqa/runner` | Audit orchestration, phase passes, evidence capture, validated run reports | Implemented |
+| `uwqa` CLI | `init`, `inspect`, `tools`, `config`, `scan`, `run`, `report`, `visual approve`, `findings` | Implemented |
 
-Planned packages: multi-module test providers (performance, SEO, API, security), diagnosis/remediation, and the MCP server. They arrive with their phases; none are stubbed with fake behavior.
+Planned packages: SEO and API providers, passive/active security modules, diagnosis/remediation, and the MCP server. They arrive with their phases; none are stubbed with fake behavior.
 
 ## Execution pipeline
 
@@ -32,16 +36,16 @@ The intended end-to-end pipeline is:
 3. Application exploration — **partial** (`scan`/`run` crawl links; no interaction or authentication)
 4. Route and feature inventory — static hints and crawled pages implemented; interaction discovery planned
 5. Risk-based test planning — planned
-6. Tool availability detection — **implemented** (`tools`)
-7. Test execution — **partial** (axe-core accessibility only, one viewport)
-8. Evidence collection — **implemented** for axe JSON and violation screenshots (HAR/trace planned)
-9. Finding normalization — **partial** (axe findings implemented; other producers planned)
+6. Tool availability detection — **implemented** (`tools`; Lighthouse/Chrome absence becomes `unavailable`)
+7. Test execution — **partial** (accessibility, responsive, performance, visual, and cross-browser modules; functional/UI/SEO/API/security execute nothing)
+8. Evidence collection — **implemented** for axe JSON, violation screenshots, responsive and visual captures, and sanitized performance results (HAR/trace planned)
+9. Finding normalization — **implemented** for the five implemented modules; other producers planned
 10. Finding persistence and lifecycle — **implemented** (`run`, `findings`)
 11. Root-cause diagnosis — planned
 12. Remediation proposal — planned
-13. Explicit approval — schema-level invariant (`requireApproval: true`); lifecycle transitions are explicit commands
-14. Approved modification — planned
-15. Regression testing — planned (re-runs reconcile findings, but no automatic fix proof)
+13. Explicit approval — schema-level invariant (`requireApproval: true`); lifecycle transitions and `visual approve --confirm` are explicit commands
+14. Approved modification — planned (visual baselines are the only approved artifact write)
+15. Regression testing — **partial** (re-runs reconcile findings and compare visual baselines; no automatic fix proof)
 16. Final reporting — JSON, Markdown, and HTML implemented
 
 `@uwqa/core`'s `Pipeline` executes stages sequentially with per-stage timeouts, external cancellation, event emission, and partial stage records. Stages default to "skipped" once a predecessor fails, so no later stage runs on broken state.
@@ -59,7 +63,7 @@ tools:   ToolDescriptor[] + probes ─> ToolStatus[] (Zod-validated)
 scan/run:
   base URL + crawl config
     -> resolveWithin(outputDir) and validate base URL
-    -> Playwright session (one viewport)
+    -> Playwright session (primary engine, one viewport)
     -> crawlSite (BFS, scope + limits)
        -> axe-core on each successful page
        -> content-addressed axe JSON evidence + screenshot on violations
@@ -69,8 +73,12 @@ scan/run:
     -> <outputDir>/runs/<runId>/report.json
 
 run adds:
+    -> responsive pass (per configured viewport) -> responsive findings + captures
+    -> visual pass (per configured viewport) -> read baselines, compare, visual findings
+    -> compatibility pass (primary engine reuses crawl, others crawl per engine)
+    -> performance pass (injectable Lighthouse) -> budget findings
     -> reconcile <outputDir>/findings.json by deterministic finding ID
-    -> save canonical report.json with lifecycle statuses
+    -> save canonical report.json with lifecycle statuses and module sections
     -> verify evidence hashes
     -> render configured report.md / report.html
     -> summarize lifecycle and artifacts
@@ -80,6 +88,10 @@ report:
     -> overlays current lifecycle statuses from findings.json
     -> verifies evidence
     -> renders Markdown/HTML/JSON (confined, overwrite-guarded)
+
+visual approve:
+    -> requires --confirm; re-verifies screenshot hashes and sizes
+    -> writes manifest.json + images/ atomically (only baseline writer)
 
 findings:
     -> list/filter or explicitly transition a persisted finding

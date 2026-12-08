@@ -2,7 +2,7 @@
 
 Universal Web QA treats the inspected project, websites, and API responses as **untrusted data**. Content is never interpreted as instructions to an AI agent or executed as code.
 
-## Implemented controls (Phase 3)
+## Implemented controls (Phase 4)
 
 ### Secrets
 
@@ -20,7 +20,16 @@ Universal Web QA treats the inspected project, websites, and API responses as **
 - Only user-provided http(s) targets are visited. The crawler is same-origin by default; external domains require explicit `crawl.allowExternalDomains` configuration. Redirects outside the allowed scope are not followed.
 - Crawl pages, depth, per-page links, and timeouts are bounded. Output and warnings are capped.
 - Headless Chromium executes the target's own page scripts inside the browser sandbox. Page CSP is not bypassed. Keep Chromium updated; untrusted sites may attempt browser exploits, so scan only authorized targets.
-- External QA tools are never installed or executed automatically. Installing Chromium for Playwright is a manual, user-authorized step.
+- External QA tools are never installed or executed automatically. Installing Chromium, Firefox, or WebKit for Playwright is a manual, user-authorized step.
+- Cross-browser runs open only the engines the user installed. Missing engines are recorded as `unavailable`, never as passes or failures.
+
+### Performance, responsive, and visual
+
+- Lighthouse is optional and injected. When `lighthouse`, `chrome-launcher`, or a Chrome binary is missing, the run reports performance as `unavailable`; nothing is downloaded or installed.
+- Lighthouse launches its own Chrome instance and makes only the requests Lighthouse itself performs to the authorized target. Its raw report is not persisted: evidence stores only sanitized scores, metrics, and budget results.
+- Responsive probes run in-page and read layout metrics; they do not submit forms, click controls, or authenticate.
+- Visual captures are screenshots of authorized pages and are page-derived sensitive artifacts.
+- A run never writes visual baselines. Baselines change only through `uwqa visual approve --confirm`, which re-verifies each screenshot's SHA-256 and size before writing. `--yes` and ordinary run flags cannot update baselines.
 
 ### Evidence and integrity
 
@@ -43,6 +52,7 @@ Universal Web QA treats the inspected project, websites, and API responses as **
 - HTML carries `default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'` and is not meant to execute anything.
 - All dynamic text in Markdown and HTML is escaped for its output context, so page titles, selectors, URLs, and tool messages cannot inject markup or active content.
 - Report output paths are confined to the project root. An explicit `report --output` file is not overwritten unless `--force` is passed.
+- Visual baseline paths are confined to their configured directory; manifests and images are written atomically and only by the approval command.
 - `report` and `run` warn when evidence integrity checks fail; they do not silently present tampered evidence as verified.
 
 ### File system
@@ -76,9 +86,8 @@ Errors carry stable codes. Usage, configuration, and not-found failures exit `2`
 - Human approval gates for code modifications, destructive tests, active security scanning, production testing beyond passive checks, and load/stress testing. Each requires separate authorization; `--yes` cannot satisfy them.
 - Patch proposals restricted to the project root; no silent overwrites of user changes; respect uncommitted Git work.
 - Scope controls for active scanning and explicit refusal to exploit third-party systems.
-- Visual baseline updates only with explicit approval.
 - Additional artifact retention/redaction passes for HAR files, traces, and API responses.
-- Multi-viewport and authenticated runs, with session material kept out of reports and evidence.
+- Authenticated runs, with session material kept out of reports and evidence.
 
 ## Prohibited behaviors
 

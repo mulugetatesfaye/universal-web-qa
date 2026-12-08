@@ -1,19 +1,20 @@
 # Running audits, lifecycle, and reports
 
-This reference covers `uwqa run`, `uwqa report`, `uwqa findings`, the five-state lifecycle, evidence integrity, and report safety.
+This reference covers `uwqa run`, `uwqa report`, `uwqa visual approve`, `uwqa findings`, the five-state lifecycle, evidence integrity, and report safety.
 
 ## `scan` versus `run`
 
 | | `uwqa scan` | `uwqa run` |
 | --- | --- | --- |
 | Crawl and axe-core audit | yes | yes |
+| Responsive / visual / compatibility / performance passes | no | when enabled and configured |
 | Canonical `report.json` | yes | yes |
 | Evidence index and integrity check | index yes; verification not surfaced | yes |
 | Persistent `findings.json` reconciliation | no | yes |
 | Markdown/HTML report files | no | according to `reporting.formats` |
 | Finding lifecycle statuses in report | run-local | current store statuses |
 
-Use `scan` for a quick, isolated result. Use `run` when findings should be tracked across runs or when the user wants Markdown/HTML reports.
+Use `scan` for a quick, isolated accessibility result. Use `run` when findings should be tracked across runs, when other modules are wanted, or when the user wants Markdown/HTML reports.
 
 ## `uwqa run`
 
@@ -21,16 +22,29 @@ Use `scan` for a quick, isolated result. Use `run` when findings should be track
 uwqa run \
   --base-url http://localhost:3000 \
   --viewport desktop-1280 \
+  --viewports mobile-360,tablet-768,desktop-1280 \
+  --browsers chromium,firefox,webkit \
   --max-pages 20 \
   --max-depth 2 \
   --report-formats json,markdown,html
 ```
 
 - Crawl flags match `scan`.
-- `--format text|json` controls console output only.
+- Modules come from configuration: `modules` must include the module id and its own `enabled` flag must be true. Visual uses the `ui` module id. `run` fails with a usage error if no executable module is enabled.
+- `--viewports` overrides the responsive and visual viewport label lists for that run. `--browsers` overrides the compatibility engine list. Only labels defined in `viewports` and the engines `chromium`, `firefox`, `webkit` are accepted.
+- Responsive, visual, compatibility, and performance sections are optional additions to the report; a module that fails for a non-fatal reason becomes a warning and its section is omitted.
+- `--format text|json` controls console output only. The JSON envelope is `{ report, lifecycle, findingStore, artifacts }`.
 - `--report-formats` overrides `reporting.formats`; accepted values are `json`, `markdown`, and `html`.
 - The canonical JSON report is always written. Markdown and HTML are written next to it as `report.md` and `report.html`.
 - Exit `3` when the report status is `failed` (no page could be loaded or audited), after artifacts are written.
+
+### Module results and honesty
+
+- **Responsive:** findings (`fnd_resp_*`) for horizontal overflow (when `failOnOverflow`) and missing/incorrect viewport meta at widths up to 768px.
+- **Visual:** findings (`fnd_vis_*`) when a screenshot differs beyond the threshold. A missing baseline produces a warning, not a pass. Runs never update baselines.
+- **Compatibility:** findings (`fnd_comp_*`) for pages that fail in a specific engine. Engines without an installed browser are `unavailable`, never passes.
+- **Performance:** optionally loads Lighthouse and compares scores and core Web Vitals against budgets, producing `fnd_perf_*` findings. Missing tooling is `unavailable`. Evidence stores sanitized scores, metrics, and budget outcomes, not the raw Lighthouse report.
+- Every `unavailable` or missing-baseline state must be reported as such; never describe it as a pass.
 
 ## Finding lifecycle
 
@@ -66,6 +80,18 @@ uwqa findings update <id> --status verified --note "Re-ran and confirmed"
 ```
 
 Only change status when the user explicitly asks and gives a reason. Never auto-mark `fixed` or `verified`; a finding disappearing is not proof of a fix. If the user asks to verify a fix, run an authorized audit first and report what it actually showed.
+
+## `uwqa visual approve`
+
+```bash
+uwqa visual approve --from <runId> --confirm
+```
+
+- Visual baselines are stored under `visual.baselineDir` (default `.uwqa/visual-baselines`) as `manifest.json` plus `images/`.
+- This command is the **only** baseline writer. `uwqa run` only compares against existing baselines.
+- It re-verifies each screenshot's SHA-256 and size against the run's evidence before writing, and writes atomically.
+- `--confirm` is required. Never run it without explicit user approval of the specific run and viewports, and never treat `--yes` as a substitute.
+- Approving baselines accepts the current rendering as expected. Say plainly that this masks those visual differences until the next change.
 
 ## Priority
 
@@ -110,14 +136,18 @@ uwqa report --output qa/report.md --force
     <sha256>.json
     <sha256>.png
     index.json
+
+<baselineDir>/        # default .uwqa/visual-baselines
+  manifest.json
+  images/<key>.png
 ```
 
-- Reports contain run metadata, severity/priority/lifecycle dashboards, findings with status/occurrences/reproduction/evidence/history, evidence integrity, pages, warnings, and limitations.
+- Reports contain run metadata, severity/priority/lifecycle dashboards, findings with status/occurrences/reproduction/evidence/history, evidence integrity, pages, warnings, and limitations. When those modules ran, they also include performance budgets and metrics, responsive checks per viewport, visual comparisons, and the cross-browser matrix.
 - HTML is self-contained and inert: inline CSS, no scripts, no external assets, restrictive CSP, escaped dynamic text.
 - Markdown escapes dynamic text so page/tool content cannot inject active markup.
-- Report and evidence content is page-derived and potentially sensitive. Keep it local; do not commit or share without review.
-- A report is a snapshot plus current triage status, not a certification. Only one viewport is covered and axe-core detects a subset of issues.
+- Report, evidence, and baseline content is page-derived and potentially sensitive. Keep it local; do not commit or share without review.
+- A report is a snapshot plus current triage status, not a certification. It covers only the configured viewports, engines, pages, and budgets. axe-core detects a subset of issues, Lighthouse is a lab measurement, and `unavailable` capabilities are not passes.
 
 ## What to report to the user
 
-State the target, viewport, crawl bounds, pages visited/failed/audited, findings by severity and priority, lifecycle counts, integrity warnings, report paths/formats, and remaining limitations. Explicitly separate detected issues, user-triage decisions, and unverified fixes.
+State the target, primary viewport, crawl bounds, pages visited/failed/audited, findings by module/severity/priority, lifecycle counts, integrity warnings, report paths/formats, and remaining limitations. State which module passes ran, which viewports and engines were covered, performance budget results or `unavailable`, visual baseline status, and whether any capability was missing. Explicitly separate detected issues, user-triage decisions, and unverified fixes.

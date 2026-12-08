@@ -18,9 +18,20 @@ Universal Web QA is licensed under Apache-2.0. All dependencies are free and ope
 
 Transitive dependency licenses are recorded in `pnpm-lock.yaml`. Run `pnpm licenses list` to produce a full inventory for a release.
 
-Markdown, HTML, and JSON report rendering uses only Node.js built-ins and project code: no template engine, CSS framework, or external asset is bundled. Reports embed no third-party scripts, styles, or fonts.
+Markdown, HTML, and JSON report rendering uses only Node.js built-ins and project code: no template engine, CSS framework, or external asset is bundled. Reports embed no third-party scripts, styles, or fonts. PNG decoding and visual comparison also use only Node.js `node:zlib`; no image library is bundled.
 
-Chromium is downloaded separately by Playwright (for example `pnpm exec playwright install chromium`) into the user's cache directory. It is not redistributed by this project; the downloaded browser carries its own BSD-style and third-party notices.
+Playwright browser binaries (Chromium, Firefox, WebKit) are downloaded separately (for example `pnpm exec playwright install chromium`) into the user's cache directory. They are not redistributed by this project; each downloaded browser carries its own license and third-party notices.
+
+## Optional performance tooling (loaded, not bundled)
+
+The performance module loads these packages dynamically at runtime only when performance checks run. They are not dependencies of this project, are never installed automatically, and their absence is reported as `unavailable`.
+
+| Package | License | Use |
+| --- | --- | --- |
+| lighthouse | Apache-2.0 | Lab performance audit |
+| chrome-launcher | Apache-2.0 | Launches Chrome for Lighthouse |
+
+Lighthouse's raw report is not persisted; only sanitized scores, metrics, and budget outcomes are stored as evidence.
 
 ## External QA tools (detected, not bundled)
 
@@ -28,7 +39,7 @@ Chromium is downloaded separately by Playwright (for example `pnpm exec playwrig
 
 | Tool | License | Notes |
 | --- | --- | --- |
-| Lighthouse | Apache-2.0 | Performance checks (Phase 4) |
+| Lighthouse | Apache-2.0 | Performance checks (optional; loaded dynamically, not bundled) |
 | Vitest | MIT | Test runner integration |
 | pa11y | LGPL-3.0 | Weak copyleft; invoked as an external process only |
 | html-validate | MIT | Static HTML checks |

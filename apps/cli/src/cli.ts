@@ -8,6 +8,7 @@ import { runReportCommand } from './commands/report.js';
 import { runRunCommand } from './commands/run.js';
 import { runScanCommand } from './commands/scan.js';
 import { runToolsCommand } from './commands/tools.js';
+import { runVisualApproveCommand } from './commands/visual.js';
 import { ExitCode } from './exit-codes.js';
 import { createStdIo } from './io.js';
 import type { CliDependencies, Io, RunCliOptions } from './types.js';
@@ -72,11 +73,13 @@ export function buildProgram(deps: CliDependencies): Command {
 
   program
     .command('run')
-    .description('run the accessibility audit, reconcile findings, and render configured reports')
+    .description('run enabled audit modules (accessibility, responsive, performance, visual, compatibility), reconcile findings, and render reports')
     .option('--project <dir>', 'project directory (defaults to the current directory)')
     .option('--config <path>', 'explicit configuration file')
     .option('--base-url <url>', 'site URL to scan (defaults to project.baseUrl)')
-    .option('--viewport <label>', 'configured viewport label', 'desktop-1280')
+    .option('--viewport <label>', 'primary configured viewport label', 'desktop-1280')
+    .option('--viewports <labels>', 'comma-separated responsive and visual viewport labels')
+    .option('--browsers <engines>', 'comma-separated compatibility engines (chromium, firefox, webkit)')
     .option('--max-pages <count>', 'maximum pages to crawl')
     .option('--max-depth <depth>', 'maximum link depth')
     .option('--output <dir>', 'report directory (defaults to reporting.outputDir)')
@@ -89,6 +92,8 @@ export function buildProgram(deps: CliDependencies): Command {
         config?: string;
         baseUrl?: string;
         viewport?: string;
+        viewports?: string;
+        browsers?: string;
         maxPages?: string;
         maxDepth?: string;
         output?: string;
@@ -130,6 +135,43 @@ export function buildProgram(deps: CliDependencies): Command {
         await runReportCommand(deps, runId, options);
       },
     );
+
+  const visual = program
+    .command('visual')
+    .description('manage approval-gated visual baselines');
+
+  visual
+    .command('approve [runId]')
+    .description('approve the visual captures from a run as new baselines (requires --confirm)')
+    .option('--project <dir>', 'project directory (defaults to the current directory)')
+    .option('--config <path>', 'explicit configuration file')
+    .option('--from <runId>', 'run id whose captured screenshots should become baselines')
+    .option('--output-dir <dir>', 'directory containing runs (defaults to reporting.outputDir)')
+    .option('--baseline-dir <dir>', 'baseline directory (defaults to visual.baselineDir)')
+    .option('--latest', 'approve captures from the most recently finished run')
+    .option('--confirm', 'confirm the baseline update; this is never implied by --yes')
+    .option('--verbose', 'enable debug logging')
+    .action(
+      async (
+        runId: string | undefined,
+        options: {
+          project?: string;
+          config?: string;
+          from?: string;
+          outputDir?: string;
+          baselineDir?: string;
+          latest?: boolean;
+          confirm?: boolean;
+          verbose?: boolean;
+        },
+      ) => {
+        await runVisualApproveCommand(deps, runId, options);
+      },
+    );
+
+  visual.action(() => {
+    visual.outputHelp();
+  });
 
   const findings = program
     .command('findings')
@@ -244,6 +286,7 @@ export async function runCli(argv: readonly string[], options: RunCliOptions = {
     probes: options.probes,
     browserProvider: options.browserProvider,
     axeBundle: options.axeBundle,
+    lighthouseRunner: options.lighthouseRunner,
   };
 
   const program = buildProgram(deps);

@@ -1,6 +1,6 @@
 {
   "name": "@uwqa/providers",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Third-party QA tool detection and provider descriptors for Universal Web QA.",
   "license": "Apache-2.0",

@@ -23,6 +23,10 @@
       "@uwqa/evidence": ["packages/evidence/src/index.ts"],
       "@uwqa/findings": ["packages/findings/src/index.ts"],
       "@uwqa/reporting": ["packages/reporting/src/index.ts"],
+      "@uwqa/compatibility": ["packages/compatibility/src/index.ts"],
+      "@uwqa/performance": ["packages/performance/src/index.ts"],
+      "@uwqa/responsive": ["packages/responsive/src/index.ts"],
+      "@uwqa/visual": ["packages/visual/src/index.ts"],
       "@uwqa/runner": ["packages/runner/src/index.ts"]
     }
   },

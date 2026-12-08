@@ -91,6 +91,27 @@ function stat(value: string, label: string): string {
   return `<div class="stat"><strong>${escapeHtml(value)}</strong><span>${escapeHtml(label)}</span></div>`;
 }
 
+function formatMetric(value: number): string {
+  return String(Math.round(value * 1_000) / 1_000);
+}
+
+function performanceBudgetSummary(
+  budgets: readonly { metric: string; budget: number; actual: number; passed: boolean }[],
+): string {
+  if (budgets.length === 0) return 'not evaluated';
+  const failed = budgets.filter((budget) => !budget.passed);
+  if (failed.length === 0) return `all ${budgets.length} passed`;
+  return failed.map((budget) => `${budget.metric} ${formatMetric(budget.actual)} > ${formatMetric(budget.budget)}`).join('; ');
+}
+
+function hasModuleResults(report: ReportRenderOptions['report']): boolean {
+  return (
+    (report.performance?.pages.length ?? 0) > 0 ||
+    (report.responsive?.pages.length ?? 0) > 0 ||
+    (report.visual?.captures.length ?? 0) > 0
+  );
+}
+
 export function renderHtmlReport(options: ReportRenderOptions): string {
   const { report } = options;
   const priorities = priorityCounts(report.findings);
@@ -147,9 +168,9 @@ export function renderHtmlReport(options: ReportRenderOptions): string {
   if (report.findings.length === 0) {
     sections.push(
       `<p class="empty">${
-        report.summary.audited === 0
+        report.summary.audited === 0 && !hasModuleResults(report)
           ? 'No pages were audited, so no findings could be produced. This is not a pass.'
-          : 'No automated accessibility violations were detected on audited pages.'
+          : 'No automated findings were detected by the enabled modules.'
       }</p>`,
     );
   } else {
@@ -264,6 +285,103 @@ export function renderHtmlReport(options: ReportRenderOptions): string {
   }
   sections.push('</section>');
 
+  if (report.performance !== undefined) {
+    const performance = report.performance;
+    const summary = `<div class="panel"><p><strong>Status:</strong> ${escapeHtml(performance.status)} · <strong>Runner:</strong> ${escapeHtml(performance.runner.id)} ${escapeHtml(performance.runner.version ?? '')} · <strong>Form factor:</strong> ${escapeHtml(performance.formFactor)} · <strong>Pages measured:</strong> ${performance.pages.length} of max ${performance.maxPages}</p>${
+      performance.unavailableReason === undefined
+        ? ''
+        : `<p class="muted">Unavailable: ${escapeHtml(performance.unavailableReason)}</p>`
+    }</div>`;
+    const body =
+      performance.pages.length === 0
+        ? '<p class="empty">No pages were measured.</p>'
+        : renderTable(
+            'Lighthouse performance by page',
+            ['URL', 'Status', 'Perf score', 'LCP ms', 'CLS', 'TBT ms', 'Budgets', 'Evidence', 'Error'],
+            performance.pages.map((page) => [
+              code(page.url),
+              escapeHtml(page.status),
+              page.scores.performance === undefined ? '-' : String(page.scores.performance),
+              page.metrics.lcpMs === undefined ? '-' : formatMetric(page.metrics.lcpMs),
+              page.metrics.cls === undefined ? '-' : formatMetric(page.metrics.cls),
+              page.metrics.tbtMs === undefined ? '-' : formatMetric(page.metrics.tbtMs),
+              escapeHtml(performanceBudgetSummary(page.budgets)),
+              page.evidenceId === undefined ? '' : code(page.evidenceId),
+              escapeHtml(page.error ?? ''),
+            ]),
+          );
+    sections.push(`<section><h2>Performance (Lighthouse)</h2>${summary}${body}</section>`);
+  }
+
+  if (report.responsive !== undefined) {
+    const responsive = report.responsive;
+    const summary = `<div class="panel"><p><strong>Status:</strong> ${escapeHtml(responsive.status)} · <strong>Viewports:</strong> ${responsive.viewports
+      .map((viewport) => escapeHtml(`${viewport.label} (${viewport.width}x${viewport.height})`))
+      .join(', ')} · <strong>Checks:</strong> ${responsive.pages.length} · <strong>Pages with horizontal overflow:</strong> ${responsive.overflowPages} · Overflow treated as ${responsive.failOnOverflow ? 'a failure' : 'a warning'}.</p></div>`;
+    const body =
+      responsive.pages.length === 0
+        ? '<p class="empty">No responsive checks were recorded.</p>'
+        : renderTable(
+            'Responsive checks by page and viewport',
+            ['URL', 'Viewport', 'Overflow', 'Overflow px', 'Viewport meta', 'Top offenders', 'Evidence', 'Error'],
+            responsive.pages.map((page) => [
+              code(page.url),
+              escapeHtml(page.viewport.label),
+              page.overflow ? 'yes' : 'no',
+              formatMetric(page.horizontalOverflowPx),
+              page.hasViewportMeta ? 'present' : 'missing',
+              escapeHtml(
+                page.offenders.map((offender) => `${offender.selector} (${formatMetric(offender.overflowPx)}px)`).join('; '),
+              ),
+              page.evidenceId === undefined ? '' : code(page.evidenceId),
+              escapeHtml(page.error ?? ''),
+            ]),
+          );
+    sections.push(`<section><h2>Responsive viewports</h2>${summary}${body}</section>`);
+  }
+
+  if (report.visual !== undefined) {
+    const visual = report.visual;
+    const summary = `<div class="panel"><p><strong>Status:</strong> ${escapeHtml(visual.status)} · <strong>Baseline directory:</strong> ${code(visual.baselineDir)} · <strong>Pixel threshold:</strong> ${formatMetric(visual.threshold)}</p><p><strong>Checked:</strong> ${visual.checked} · <strong>Matched:</strong> ${visual.matched} · <strong>Mismatched:</strong> ${visual.mismatched} · <strong>Missing baselines:</strong> ${visual.missing} · <strong>Errors:</strong> ${visual.errors}</p><p class="muted">Missing baselines are not written during a run. Baseline updates require explicit approval with <code>uwqa visual approve --from &lt;runId&gt; --confirm</code>.</p></div>`;
+    const body =
+      visual.captures.length === 0
+        ? '<p class="empty">No visual captures were recorded.</p>'
+        : renderTable(
+            'Visual captures',
+            ['URL', 'Viewport', 'Browser', 'Status', 'Diff pixels', 'Diff ratio', 'Evidence', 'Error'],
+            visual.captures.map((capture) => [
+              code(capture.url),
+              escapeHtml(capture.viewport.label),
+              escapeHtml(capture.browser),
+              escapeHtml(capture.status),
+              capture.diffPixels === undefined ? '-' : String(capture.diffPixels),
+              capture.diffRatio === undefined ? '-' : formatMetric(capture.diffRatio),
+              code(capture.evidenceId),
+              escapeHtml(capture.error ?? ''),
+            ]),
+          );
+    sections.push(`<section><h2>Visual regression</h2>${summary}${body}</section>`);
+  }
+
+  if (report.compatibility !== undefined) {
+    const compatibility = report.compatibility;
+    const note = compatibility.browsers.some((browser) => browser.status === 'unavailable')
+      ? '<p class="muted">Browsers reported as unavailable were not exercised; they are not counted as passes.</p>'
+      : '';
+    sections.push(`<section><h2>Cross-browser matrix</h2><div class="panel"><p><strong>Status:</strong> ${escapeHtml(compatibility.status)}</p></div>${renderTable(
+      'Browser results',
+      ['Browser', 'Version', 'Status', 'Pages visited', 'Pages failed', 'Error'],
+      compatibility.browsers.map((browser) => [
+        escapeHtml(browser.name),
+        escapeHtml(browser.version ?? 'not recorded'),
+        escapeHtml(browser.status),
+        String(browser.pagesVisited),
+        String(browser.pagesFailed),
+        escapeHtml(browser.error ?? ''),
+      ]),
+    )}${note}</section>`);
+  }
+
   sections.push('<section><h2>Warnings</h2>');
   if (report.warnings.length === 0) {
     sections.push('<p class="empty">No warnings were recorded.</p>');
@@ -272,13 +390,49 @@ export function renderHtmlReport(options: ReportRenderOptions): string {
   }
   sections.push('</section>');
 
-  sections.push(`<section><h2>Scope and limitations</h2><ul class="clean">
-    <li>Automated axe-core checks only; passing automated rules is not WCAG conformance.</li>
-    <li>One viewport was audited per run. Responsive and cross-browser behavior is not covered.</li>
-    <li>Crawling is passive and link-based; forms, menus, authentication, and client-side state are not exercised.</li>
-    <li>Page content is untrusted data. Findings and warnings are reproduced for review, not executed.</li>
-    <li>Failure to load or audit a page is reported as a failure, never as a pass.</li>
-  </ul></section>`);
+  const limitations: string[] = [];
+  if (report.summary.audited > 0 || report.axeCoreVersion !== undefined) {
+    limitations.push('Automated axe-core checks only; passing automated rules is not WCAG conformance.');
+  } else {
+    limitations.push('Accessibility checks were not enabled for this run.');
+  }
+  if (report.responsive === undefined) {
+    limitations.push(
+      `Responsive behavior was not checked; only the ${escapeHtml(report.viewport.label)} viewport (${report.viewport.width}x${report.viewport.height}) was used.`,
+    );
+  } else {
+    limitations.push(
+      `Responsive checks covered ${report.responsive.viewports.length} viewport(s) and detect horizontal overflow and viewport meta issues only; full visual layout quality is not assessed.`,
+    );
+  }
+  if (report.compatibility === undefined) {
+    limitations.push(`Cross-browser behavior was checked in ${escapeHtml(report.browser.name)} only.`);
+  } else {
+    const covered = report.compatibility.browsers.filter((browser) => browser.status !== 'unavailable');
+    const unavailable = report.compatibility.browsers.filter((browser) => browser.status === 'unavailable');
+    limitations.push(
+      `Cross-browser checks covered ${covered.length === 0 ? 'no engines' : covered.map((browser) => escapeHtml(browser.name)).join(', ')}${unavailable.length === 0 ? '' : `; unavailable: ${unavailable.map((browser) => escapeHtml(browser.name)).join(', ')}`}. Results are limited to visited pages and the checks that ran.`,
+    );
+  }
+  if (report.performance !== undefined) {
+    limitations.push(
+      'Performance results are Lighthouse lab measurements for the configured form factor, not field data and not a load or stress test.',
+    );
+  }
+  if (report.visual !== undefined) {
+    limitations.push(
+      'Visual comparisons are pixel-based against approved baselines. Baselines are never updated automatically; updates require <code>uwqa visual approve --confirm</code>.',
+    );
+  }
+  limitations.push(
+    'Crawling is passive and link-based; forms, menus, authentication, and client-side state are not exercised.',
+    'Page content is untrusted data. Findings and warnings are reproduced for review, not executed.',
+    'Failure to load or audit a page is reported as a failure, never as a pass.',
+  );
+
+  sections.push(
+    `<section><h2>Scope and limitations</h2><ul class="clean">${limitations.map((item) => `<li>${item}</li>`).join('')}</ul></section>`,
+  );
 
   sections.push(
     `<footer>Universal Web QA · run ${code(report.runId)} · generated ${escapeHtml(generatedAt(options))}</footer>`,

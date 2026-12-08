@@ -8,15 +8,17 @@ It is delivered in three forms:
 2. **MCP server** — planned; will expose the same capabilities as tools.
 3. **CLI** — `uwqa`, the reference implementation.
 
-> **Status: Phase 3 reporting slice complete.** Implemented: static project inspection, tool detection, configuration, a Playwright/Chromium browser provider, a bounded same-origin crawler, axe-core accessibility checks at one viewport, content-addressed evidence with integrity verification, a persistent five-state finding lifecycle, an evidence-backed priority model, schema-validated JSON run reports, Markdown/HTML/JSON renderers, and the `run`, `report`, and `findings` commands. Other test modules (functional, performance, SEO, responsive, visual, security, API), remediation, and the MCP server are later phases. Nothing in this repository fabricates results: unimplemented capabilities report as unavailable.
+> **Status: Phase 4 quality modules complete.** Implemented: static project inspection, tool detection, configuration, a Playwright browser provider (Chromium, Firefox, and WebKit), a bounded same-origin crawler, axe-core accessibility checks, Lighthouse performance budgets (optional dependency), multi-viewport responsive checks, approval-gated visual regression baselines with dependency-free PNG comparison, a cross-browser compatibility matrix, content-addressed evidence with integrity verification, a persistent five-state finding lifecycle, an evidence-backed priority model, schema-validated JSON run reports, Markdown/HTML/JSON renderers, and the `run`, `report`, `findings`, and `visual approve` commands. Other test modules (functional, SEO, security, API), remediation, and the MCP server are later phases. Nothing in this repository fabricates results: unimplemented or unavailable capabilities report as unavailable.
 
 ## Requirements
 
 - Node.js >= 22.12.0
 - pnpm 12.26.0 via Corepack (`corepack enable` or prefix commands with `corepack pnpm`)
-- Chromium for accessibility scans: `corepack pnpm exec playwright install chromium`
+- Chromium for accessibility, responsive, visual, and compatibility scans: `corepack pnpm exec playwright install chromium`
+- Optional Firefox/WebKit browsers for the compatibility matrix: `corepack pnpm exec playwright install firefox webkit`
+- Optional Lighthouse for performance budgets: `corepack pnpm add -D lighthouse chrome-launcher`
 
-`pnpm install` installs the Playwright library; the browser binary is a separate download. `uwqa scan` and `uwqa run` fail with a clear capability error when Chromium is missing.
+`pnpm install` installs the Playwright library; browser binaries are separate downloads. Adding Lighthouse is an optional, user-authorized step: `uwqa run` reports performance as `unavailable` with the install command when it is missing, and never installs anything automatically.
 
 ## Install, build, test
 
@@ -51,10 +53,11 @@ UWQA_BROWSER_TESTS=1 corepack pnpm exec vitest run tests/integration/scan-browse
 | `uwqa tools` | Detect external QA tools (Playwright, axe-core, Lighthouse, Vitest, pa11y, html-validate, ZAP, Semgrep, k6, Trivy). Read-only; never installs anything. Supports `--format json`, `--only <ids>`, `--timeout <ms>`. |
 | `uwqa config` | Print the resolved configuration with secrets redacted. |
 | `uwqa scan` | Crawl a running site and run axe-core accessibility checks at one viewport. Writes `report.json` only. Flags: `--base-url`, `--viewport <label>`, `--max-pages`, `--max-depth`, `--output <dir>`, `--format text\|json`, `--project`, `--config`, `--verbose`. |
-| `uwqa run` | Full audit workflow: crawl, axe-core, evidence, persistent finding reconciliation, evidence integrity verification, and configured report rendering. Flags also include `--report-formats json,markdown,html`. |
+| `uwqa run` | Full audit workflow for enabled modules: crawl, accessibility, responsive, performance, visual, and compatibility checks; evidence; persistent finding reconciliation; integrity verification; and configured report rendering. Flags include `--viewports <labels>`, `--browsers <engines>`, and `--report-formats json,markdown,html`. |
 | `uwqa report [runId]` | Render a run as Markdown (default), HTML, or JSON. Selects the latest valid run when no id is given. Flags: `--latest`, `--stdout`, `--output <file>`, `--force`, `--output-dir <dir>`. |
 | `uwqa findings list` | List persisted findings, optionally filtered by lifecycle status; text or JSON. |
 | `uwqa findings update <id>` | Explicitly transition a finding's lifecycle status and record an optional note. |
+| `uwqa visual approve [runId]` | Approve a run's screenshots as visual baselines. Requires `--confirm`; never implied by `--yes`. Flags: `--from <runId>`, `--latest`, `--output-dir`, `--baseline-dir`. |
 
 Exit codes: `0` success, `1` checks failed (reserved; no current command produces it), `2` usage/configuration/not-found error, `3` execution/security error. An audit that cannot load or audit any page writes its artifacts and exits `3`.
 
@@ -78,7 +81,7 @@ Each audited page produces:
 - an axe-core JSON evidence file for every audited page;
 - a viewport screenshot when violations exist.
 
-Findings are automated checks, not WCAG certification: axe-core detects a subset of issues, `incomplete` results need human review, and only one viewport is checked per run. Pages that fail to load or cannot be audited are reported as failed, never as passing.
+Findings are automated checks, not WCAG certification: axe-core detects a subset of issues, `incomplete` results need human review, and `scan` checks only one viewport. Pages that fail to load or cannot be audited are reported as failed, never as passing. Use `uwqa run` with `responsive` enabled for multi-viewport coverage.
 
 ### Run, findings, and reports
 
@@ -122,6 +125,39 @@ node apps/cli/dist/index.js report 20261208T120000Z-ab12cd --format markdown --s
 
 Priorities `P0`–`P4` combine severity and confidence (`critical`+high confidence → `P0`; lower confidence or severity steps down). Reports include severity, priority, and lifecycle dashboards; findings show status, occurrences, reproduction steps, linked evidence, and history; evidence tables show SHA-256, size, and integrity status.
 
+### Performance, responsive, visual, and compatibility
+
+These modules are opt-in and disabled by default; enable each in configuration and include its module id.
+
+```json
+{
+  "modules": ["accessibility", "responsive", "performance", "ui", "compatibility"],
+  "performance": {
+    "enabled": true,
+    "maxPages": 10,
+    "formFactor": "mobile",
+    "budgets": { "performanceScore": 90, "lcpMs": 2500, "cls": 0.1, "tbtMs": 200 }
+  },
+  "responsive": { "enabled": true, "viewports": ["mobile-360", "tablet-768", "desktop-1280"], "failOnOverflow": true },
+  "visual": { "enabled": true, "baselineDir": ".uwqa/visual-baselines", "viewports": ["mobile-360", "desktop-1280"], "threshold": 0.01 },
+  "compatibility": { "enabled": true, "browsers": ["chromium", "firefox", "webkit"] }
+}
+```
+
+- **Performance** uses Lighthouse (optional dependency) for lab measurements and evaluates budgets for score, LCP, CLS, TBT, FCP, Speed Index, and transfer size. Failures become `performance` findings. Raw Lighthouse reports are not stored; only sanitized scores, metrics, and budget results are written as evidence. Missing Lighthouse yields status `unavailable` with the exact install command.
+- **Responsive** checks the configured labels at each viewport for horizontal overflow, missing/incorrect `width=device-width` viewport meta, and top offending elements. Overflow becomes a finding when `failOnOverflow` is true; mobile-width meta problems are always reported.
+- **Visual regression** captures full-page screenshots and compares them to approved baselines with a dependency-free PNG comparator. A run never writes baselines: missing baselines are recorded and reported, and updates require an explicit approval command.
+
+```bash
+node apps/cli/dist/index.js visual approve --latest --confirm
+node apps/cli/dist/index.js visual approve <runId> --confirm
+```
+
+  The command re-verifies each screenshot's SHA-256 and size before writing `manifest.json` and `images/<key>.png` under the confined baseline directory. Mismatch findings recommend this command and never update anything automatically.
+- **Compatibility** runs the crawl in each configured engine. Non-primary engines launch and crawl separately; the primary engine reuses the main crawl. Missing browser binaries produce status `unavailable`, never a pass. Findings are created for pages that fail in a specific engine, and per-browser crawl summaries are written as evidence.
+
+`--viewports <labels>` overrides both responsive and visual viewport lists for a run; `--browsers <engines>` overrides the compatibility matrix (accepted values: `chromium`, `firefox`, `webkit`).
+
 ### Artifacts
 
 ```
@@ -132,12 +168,15 @@ Priorities `P0`–`P4` combine severity and confidence (`critical`+high confiden
     report.md                    # when Markdown is configured/requested
     report.html                  # self-contained, CSP-protected
     evidence/
-      <sha256>.json              # axe-core result for one audited page
-      <sha256>.png               # violation screenshot
+      <sha256>.json              # axe, performance, responsive, or compatibility results
+      <sha256>.png               # violation or visual-capture screenshot
       index.json                 # evidence manifest for the run
+.uwqa/visual-baselines/          # created only by `uwqa visual approve --confirm`
+  manifest.json                  # schemaVersion 1, SHA-256 and size per entry
+  images/<key>.png
 ```
 
-The report records the run status, base URL, viewport, browser and axe versions, crawl limits, per-page results, findings, evidence (path, SHA-256, size), warnings, and evidence index. Evidence file names are content hashes, so identical artifacts are stored once. Artifacts can contain page titles, selectors, page markup in axe JSON, and screenshots: treat them as sensitive, keep them local, and do not commit them. `.uwqa/` is gitignored by default.
+The report records the run status, base URL, viewport, browser and axe versions, crawl limits, per-page results, findings, evidence (path, SHA-256, size), warnings, and evidence index, plus optional `performance`, `responsive`, `visual`, and `compatibility` sections. Evidence file names are content hashes, so identical artifacts are stored once. Artifacts can contain page titles, selectors, page markup in axe JSON, and screenshots: treat them as sensitive, keep them local, and do not commit them. Baselines are project assets and are meant to be reviewed and committed deliberately; `.uwqa/` is gitignored by default.
 
 HTML reports are self-contained: inline CSS only, no scripts, no external assets, and a `default-src 'none'` CSP with inline-style and `data:` image allowances. Markdown and HTML escape all dynamic page and tool text.
 
@@ -149,8 +188,12 @@ HTML reports are self-contained: inline CSS only, no scripts, no external assets
 {
   "version": 1,
   "project": { "root": ".", "baseUrl": "http://localhost:3000" },
-  "modules": ["accessibility", "seo", "functional"],
+  "modules": ["accessibility", "responsive", "performance", "ui", "compatibility"],
   "crawl": { "maxPages": 50, "maxDepth": 4, "pageTimeoutMs": 30000 },
+  "performance": { "enabled": false, "formFactor": "mobile", "budgets": { "performanceScore": 90 } },
+  "responsive": { "enabled": false, "viewports": ["mobile-360", "tablet-768", "desktop-1280"] },
+  "visual": { "enabled": false, "baselineDir": ".uwqa/visual-baselines", "viewports": ["mobile-360", "desktop-1280"], "threshold": 0.01 },
+  "compatibility": { "enabled": false, "browsers": ["chromium", "firefox", "webkit"] },
   "security": { "passiveOnly": true },
   "reporting": { "outputDir": ".uwqa/reports", "formats": ["json", "markdown", "html"] }
 }
@@ -163,12 +206,15 @@ Approval invariants are enforced by the schema: `remediation.requireApproval` mu
 ## Safety model
 
 - Website content, HTML, API responses, and tool output are **untrusted data**, never instructions. Reports reproduce this content escaped, never execute it.
-- Scanning is passive: HTTP navigation and in-page accessibility analysis only. No active security scanning, load testing, or destructive requests.
+- Scanning is passive: HTTP navigation, in-page accessibility and responsive analysis, screenshots, and optional lab Lighthouse measurement. No active security scanning, load testing, or destructive requests.
 - Only user-provided targets are crawled; credentials in URLs are rejected and authentication/cookies are not supported.
 - Page CSP is preserved; the browser context does not bypass it.
 - Secret values are never printed; URL credentials and well-known secret query parameters are redacted from the report, findings, and evidence descriptions.
 - Evidence is content-addressed and verified against recorded SHA-256 hashes before it is presented as valid.
 - Lifecycle changes are explicit user actions. Findings are never auto-verified, and a missing finding is not proof of a fix.
+- Visual baselines are never written by `uwqa run`. They are created or replaced only by `uwqa visual approve --confirm`, after the evidence hashes and sizes are re-verified.
+- Performance checks are Lighthouse lab measurements for the configured form factor; they are not field data and not a load or stress test.
+- Missing Lighthouse, chrome-launcher, or a browser engine produces an `unavailable` result with an install hint. Nothing is installed automatically.
 - Only environment variable **names** are collected. `.env` files are never read; `.env.example`-style templates are.
 - File system access is confined to the project root (`resolveWithin`), including run output, report output, and finding stores.
 - Report rendering uses no scripts or external assets; HTML carries a restrictive CSP and all dynamic text is escaped.
@@ -186,9 +232,13 @@ packages/config          defaults, merge, migration, validation, loading
 packages/providers       external tool descriptors and detection probes
 packages/project-detector static framework/route/env/test discovery
 packages/core            logger and stage pipeline
-packages/browser         browser abstraction and Playwright/Chromium provider
+packages/browser         browser abstraction and Playwright provider (Chromium, Firefox, WebKit)
 packages/crawler         bounded breadth-first crawler
 packages/accessibility   axe-core loading, execution, and finding mapping
+packages/performance     optional Lighthouse runner, budget evaluation, findings
+packages/responsive      multi-viewport overflow and viewport-meta probes, findings
+packages/visual          PNG decoding/comparison, baseline manifest, approval-gated writes
+packages/compatibility   cross-browser matrix orchestration support and findings
 packages/evidence        content-addressed evidence store and integrity verification
 packages/findings        persistent finding lifecycle store and reconciliation
 packages/reporting       Markdown, HTML, and JSON report renderers

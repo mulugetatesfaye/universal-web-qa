@@ -5,6 +5,14 @@ import type {
   BrowserSession,
   LaunchOptions,
 } from '@uwqa/browser';
+import { CapabilityError } from '@uwqa/shared';
+
+export interface FakeResponsiveBehavior {
+  viewportWidth?: number;
+  scrollWidth?: number;
+  viewportMeta?: string | null;
+  offenders?: readonly { selector: string; overflowPx: number }[];
+}
 
 export interface FakePageBehavior {
   status?: number;
@@ -15,11 +23,14 @@ export interface FakePageBehavior {
   axeResults?: unknown;
   axeError?: string;
   screenshotError?: string;
+  screenshotBytes?: Uint8Array;
+  responsive?: FakeResponsiveBehavior;
 }
 
 export interface FakeSiteOptions {
   pages?: Record<string, FakePageBehavior>;
   defaultBehavior?: FakePageBehavior;
+  failBrowsers?: readonly string[];
 }
 
 const EMPTY_AXE_RESULTS = { violations: [], incomplete: [] };
@@ -89,6 +100,18 @@ export class FakePage implements BrowserPage {
       if (behavior.axeError !== undefined) throw new Error(behavior.axeError);
       return (behavior.axeResults ?? EMPTY_AXE_RESULTS) as R;
     }
+    if (typeof _arg === 'number' && behavior.responsive !== undefined) {
+      const viewportWidth = behavior.responsive.viewportWidth ?? 1024;
+      return {
+        viewportWidth,
+        scrollWidth: behavior.responsive.scrollWidth ?? viewportWidth,
+        viewportMeta:
+          behavior.responsive.viewportMeta === undefined
+            ? 'width=device-width, initial-scale=1'
+            : behavior.responsive.viewportMeta,
+        offenders: behavior.responsive.offenders ?? [],
+      } as unknown as R;
+    }
     const links = (behavior.links ?? []).map((link) => {
       try {
         return new URL(link, this.currentUrl).href;
@@ -106,7 +129,7 @@ export class FakePage implements BrowserPage {
   async screenshot(): Promise<Uint8Array> {
     this.screenshotCalls += 1;
     if (this.behavior.screenshotError !== undefined) throw new Error(this.behavior.screenshotError);
-    return new Uint8Array([137, 80, 78, 71]);
+    return this.behavior.screenshotBytes ?? new Uint8Array([137, 80, 78, 71]);
   }
 
   async close(): Promise<void> {
@@ -117,6 +140,7 @@ export class FakePage implements BrowserPage {
 export class FakeBrowserProvider implements BrowserProvider {
   readonly id = 'fake-playwright';
   readonly opened: FakePage[] = [];
+  readonly launchOptionsList: LaunchOptions[] = [];
   launchOptions: LaunchOptions | undefined;
   closed = false;
 
@@ -124,9 +148,14 @@ export class FakeBrowserProvider implements BrowserProvider {
 
   async launch(options: LaunchOptions): Promise<BrowserSession> {
     this.launchOptions = options;
+    this.launchOptionsList.push(options);
+    const engine = options.browser ?? 'chromium';
+    if (this.options.failBrowsers?.includes(engine) === true) {
+      throw new CapabilityError(`Fake browser engine ${engine} is unavailable`);
+    }
     let closed = false;
     return {
-      browserName: 'fake-chromium',
+      browserName: `fake-${engine}`,
       browserVersion: '1.0.0',
       newPage: async () => {
         if (closed) throw new Error('Fake browser session is closed');

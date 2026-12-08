@@ -183,3 +183,116 @@ describe('JSON report', () => {
     expect(JSON.parse(renderJsonReport(report))).toEqual(report);
   });
 });
+
+function buildPhase4Report(): RunReport {
+  const base = buildReport();
+  return runReportSchema.parse({
+    ...base,
+    performance: {
+      status: 'completed',
+      runner: { id: 'lighthouse', version: '12.0.0' },
+      formFactor: 'mobile',
+      maxPages: 5,
+      budgets: { performanceScore: 90, lcpMs: 2_500 },
+      pages: [
+        {
+          url: 'http://site.test/',
+          status: 'completed',
+          scores: { performance: 55 },
+          metrics: { lcpMs: 4_000 },
+          budgets: [
+            { metric: 'performanceScore', budget: 90, actual: 55, passed: false },
+            { metric: 'lcpMs', budget: 2_500, actual: 4_000, passed: false },
+          ],
+          evidenceId: 'evd_1',
+        },
+      ],
+    },
+    responsive: {
+      status: 'completed',
+      failOnOverflow: true,
+      viewports: [{ label: 'mobile-360', width: 360, height: 800 }],
+      pages: [
+        {
+          url: 'http://site.test/',
+          viewport: { label: 'mobile-360', width: 360, height: 800 },
+          overflow: true,
+          horizontalOverflowPx: 40,
+          hasViewportMeta: false,
+          offenders: [{ selector: 'div.wide', overflowPx: 40 }],
+          evidenceId: 'evd_1',
+        },
+      ],
+      overflowPages: 1,
+    },
+    visual: {
+      status: 'completed',
+      baselineDir: '.uwqa/visual-baselines',
+      threshold: 0.01,
+      checked: 1,
+      matched: 0,
+      mismatched: 1,
+      missing: 0,
+      errors: 0,
+      captures: [
+        {
+          key: 'a'.repeat(64),
+          url: 'http://site.test/',
+          viewport: { label: 'desktop-1280', width: 1280, height: 800 },
+          browser: 'chromium',
+          status: 'mismatch',
+          evidenceId: 'evd_1',
+          baselineSha256: 'b'.repeat(64),
+          diffPixels: 10,
+          diffRatio: 0.1,
+        },
+      ],
+    },
+    compatibility: {
+      status: 'partial',
+      browsers: [
+        { name: 'chromium', version: '159.0.0', status: 'completed', pagesVisited: 1, pagesFailed: 0 },
+        { name: 'firefox', status: 'unavailable', pagesVisited: 0, pagesFailed: 0, error: 'not installed' },
+      ],
+    },
+  });
+}
+
+describe('Phase 4 report sections', () => {
+  it('renders performance, responsive, visual, and compatibility sections in Markdown', () => {
+    const markdown = renderMarkdownReport({
+      report: buildPhase4Report(),
+      generatedAt: new Date('2026-01-02T00:00:00.000Z'),
+    });
+
+    expect(markdown).toContain('## Performance (Lighthouse)');
+    expect(markdown).toContain('performanceScore 55');
+    expect(markdown).toContain('lcpMs 4000');
+    expect(markdown).toContain('## Responsive viewports');
+    expect(markdown).toContain('div.wide');
+    expect(markdown).toContain('40px');
+    expect(markdown).toContain('## Visual regression');
+    expect(markdown).toContain('uwqa visual approve --from <runId> --confirm');
+    expect(markdown).toContain('## Cross-browser matrix');
+    expect(markdown).toContain('firefox');
+    expect(markdown).not.toContain('One viewport was audited per run');
+    expect(markdown).toContain('Responsive checks covered 1 viewport');
+    expect(markdown).toContain('Cross-browser checks covered chromium; unavailable: firefox');
+    expect(markdown).toContain('Lighthouse lab measurements');
+  });
+
+  it('renders the same sections safely in HTML', () => {
+    const html = renderHtmlReport({
+      report: buildPhase4Report(),
+      generatedAt: new Date('2026-01-02T00:00:00.000Z'),
+    });
+
+    expect(html).toContain('<h2>Performance (Lighthouse)</h2>');
+    expect(html).toContain('<h2>Responsive viewports</h2>');
+    expect(html).toContain('<h2>Visual regression</h2>');
+    expect(html).toContain('<h2>Cross-browser matrix</h2>');
+    expect(html).toContain('Browsers reported as unavailable were not exercised');
+    expect(html).toContain('uwqa visual approve');
+    expect(html).not.toContain('One viewport was audited per run');
+  });
+});

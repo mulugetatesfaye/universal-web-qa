@@ -42,6 +42,27 @@ function countRows<T extends string>(
   return order.map((key) => [key, String(counts[key])]);
 }
 
+function formatMetric(value: number): string {
+  return String(Math.round(value * 1_000) / 1_000);
+}
+
+function performanceBudgetSummary(
+  budgets: readonly { metric: string; budget: number; actual: number; passed: boolean }[],
+): string {
+  if (budgets.length === 0) return 'not evaluated';
+  const failed = budgets.filter((budget) => !budget.passed);
+  if (failed.length === 0) return `all ${budgets.length} passed`;
+  return failed.map((budget) => `${budget.metric} ${formatMetric(budget.actual)} > ${formatMetric(budget.budget)}`).join('; ');
+}
+
+function hasModuleResults(report: ReportRenderOptions['report']): boolean {
+  return (
+    (report.performance?.pages.length ?? 0) > 0 ||
+    (report.responsive?.pages.length ?? 0) > 0 ||
+    (report.visual?.captures.length ?? 0) > 0
+  );
+}
+
 export function renderMarkdownReport(options: ReportRenderOptions): string {
   const { report } = options;
   const lines: string[] = [];
@@ -107,9 +128,9 @@ export function renderMarkdownReport(options: ReportRenderOptions): string {
   lines.push('## Findings', '');
   if (report.findings.length === 0) {
     lines.push(
-      report.summary.audited === 0
+      report.summary.audited === 0 && !hasModuleResults(report)
         ? 'No pages were audited, so no findings could be produced. This is not a pass.'
-        : 'No automated accessibility violations were detected on audited pages.',
+        : 'No automated findings were detected by the enabled modules.',
       '',
     );
   } else {
@@ -225,6 +246,120 @@ export function renderMarkdownReport(options: ReportRenderOptions): string {
     );
   }
 
+  if (report.performance !== undefined) {
+    lines.push('## Performance (Lighthouse)', '');
+    lines.push(
+      `Status: ${report.performance.status}. Runner: ${report.performance.runner.id}${report.performance.runner.version === undefined ? '' : ` ${report.performance.runner.version}`}. Form factor: ${report.performance.formFactor}. Pages measured: ${report.performance.pages.length} of max ${report.performance.maxPages}.`,
+      '',
+    );
+    if (report.performance.unavailableReason !== undefined) {
+      lines.push(`Unavailable: ${escapeMarkdown(report.performance.unavailableReason)}`, '');
+    }
+    if (report.performance.pages.length === 0) {
+      lines.push('No pages were measured.', '');
+    } else {
+      lines.push(
+        table(
+          ['URL', 'Status', 'Perf score', 'LCP ms', 'CLS', 'TBT ms', 'Budgets', 'Evidence', 'Error'],
+          report.performance.pages.map((page) => [
+            page.url,
+            page.status,
+            page.scores.performance === undefined ? '-' : String(page.scores.performance),
+            page.metrics.lcpMs === undefined ? '-' : formatMetric(page.metrics.lcpMs),
+            page.metrics.cls === undefined ? '-' : formatMetric(page.metrics.cls),
+            page.metrics.tbtMs === undefined ? '-' : formatMetric(page.metrics.tbtMs),
+            performanceBudgetSummary(page.budgets),
+            page.evidenceId ?? '',
+            page.error ?? '',
+          ]),
+        ),
+        '',
+      );
+    }
+  }
+
+  if (report.responsive !== undefined) {
+    lines.push('## Responsive viewports', '');
+    lines.push(
+      `Status: ${report.responsive.status}. Viewports: ${report.responsive.viewports.map((v) => `${v.label} (${v.width}x${v.height})`).join(', ')}. Checks: ${report.responsive.pages.length}. Pages with horizontal overflow: ${report.responsive.overflowPages}. Overflow treated as ${report.responsive.failOnOverflow ? 'a failure' : 'a warning'}.`,
+      '',
+    );
+    if (report.responsive.pages.length === 0) {
+      lines.push('No responsive checks were recorded.', '');
+    } else {
+      lines.push(
+        table(
+          ['URL', 'Viewport', 'Overflow', 'Overflow px', 'Viewport meta', 'Top offenders', 'Evidence', 'Error'],
+          report.responsive.pages.map((page) => [
+            page.url,
+            page.viewport.label,
+            page.overflow ? 'yes' : 'no',
+            formatMetric(page.horizontalOverflowPx),
+            page.hasViewportMeta ? 'present' : 'missing',
+            page.offenders.map((offender) => `${offender.selector} (${formatMetric(offender.overflowPx)}px)`).join('; '),
+            page.evidenceId ?? '',
+            page.error ?? '',
+          ]),
+        ),
+        '',
+      );
+    }
+  }
+
+  if (report.visual !== undefined) {
+    lines.push('## Visual regression', '');
+    lines.push(
+      `Status: ${report.visual.status}. Baseline directory: ${codeSpan(report.visual.baselineDir)}. Pixel threshold: ${formatMetric(report.visual.threshold)}. Checked: ${report.visual.checked}. Matched: ${report.visual.matched}. Mismatched: ${report.visual.mismatched}. Missing baselines: ${report.visual.missing}. Errors: ${report.visual.errors}.`,
+      '',
+    );
+    lines.push(
+      'Missing baselines are not written during a run. Baseline updates require explicit approval with `uwqa visual approve --from <runId> --confirm`.',
+      '',
+    );
+    if (report.visual.captures.length === 0) {
+      lines.push('No visual captures were recorded.', '');
+    } else {
+      lines.push(
+        table(
+          ['URL', 'Viewport', 'Browser', 'Status', 'Diff pixels', 'Diff ratio', 'Evidence', 'Error'],
+          report.visual.captures.map((capture) => [
+            capture.url,
+            capture.viewport.label,
+            capture.browser,
+            capture.status,
+            capture.diffPixels === undefined ? '-' : String(capture.diffPixels),
+            capture.diffRatio === undefined ? '-' : formatMetric(capture.diffRatio),
+            capture.evidenceId,
+            capture.error ?? '',
+          ]),
+        ),
+        '',
+      );
+    }
+  }
+
+  if (report.compatibility !== undefined) {
+    lines.push('## Cross-browser matrix', '');
+    lines.push(`Status: ${report.compatibility.status}.`, '');
+    lines.push(
+      table(
+        ['Browser', 'Version', 'Status', 'Pages visited', 'Pages failed', 'Error'],
+        report.compatibility.browsers.map((browser) => [
+          browser.name,
+          browser.version ?? 'not recorded',
+          browser.status,
+          String(browser.pagesVisited),
+          String(browser.pagesFailed),
+          browser.error ?? '',
+        ]),
+      ),
+      '',
+    );
+    if (report.compatibility.browsers.some((browser) => browser.status === 'unavailable')) {
+      lines.push('Browsers reported as unavailable were not exercised; they are not counted as passes.', '');
+    }
+  }
+
   lines.push('## Warnings', '');
   if (report.warnings.length === 0) {
     lines.push('No warnings were recorded.', '');
@@ -234,9 +369,40 @@ export function renderMarkdownReport(options: ReportRenderOptions): string {
   }
 
   lines.push('## Scope and limitations', '');
+  if (report.summary.audited > 0 || report.axeCoreVersion !== undefined) {
+    lines.push('- Automated axe-core checks only; passing automated rules is not WCAG conformance.');
+  } else {
+    lines.push('- Accessibility checks were not enabled for this run.');
+  }
+  if (report.responsive === undefined) {
+    lines.push(
+      `- Responsive behavior was not checked; only the ${report.viewport.label} viewport (${report.viewport.width}x${report.viewport.height}) was used.`,
+    );
+  } else {
+    lines.push(
+      `- Responsive checks covered ${report.responsive.viewports.length} viewport(s) and detect horizontal overflow and viewport meta issues only; full visual layout quality is not assessed.`,
+    );
+  }
+  if (report.compatibility === undefined) {
+    lines.push(`- Cross-browser behavior was checked in ${report.browser.name} only.`);
+  } else {
+    const covered = report.compatibility.browsers.filter((browser) => browser.status !== 'unavailable');
+    const unavailable = report.compatibility.browsers.filter((browser) => browser.status === 'unavailable');
+    lines.push(
+      `- Cross-browser checks covered ${covered.length === 0 ? 'no engines' : covered.map((browser) => browser.name).join(', ')}${unavailable.length === 0 ? '' : `; unavailable: ${unavailable.map((browser) => browser.name).join(', ')}`}. Results are limited to visited pages and the checks that ran.`,
+    );
+  }
+  if (report.performance !== undefined) {
+    lines.push(
+      '- Performance results are Lighthouse lab measurements for the configured form factor, not field data and not a load or stress test.',
+    );
+  }
+  if (report.visual !== undefined) {
+    lines.push(
+      '- Visual comparisons are pixel-based against approved baselines. Baselines are never updated automatically; updates require `uwqa visual approve --confirm`.',
+    );
+  }
   lines.push(
-    '- Automated axe-core checks only; passing automated rules is not WCAG conformance.',
-    '- One viewport was audited per run. Responsive and cross-browser behavior is not covered.',
     '- Crawling is passive and link-based; forms, menus, authentication, and client-side state are not exercised.',
     '- Page content is untrusted data. Findings and warnings are reproduced for review, not executed.',
     '- Failure to load or audit a page is reported as a failure, never as a pass.',

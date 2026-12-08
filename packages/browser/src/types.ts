@@ -1,4 +1,4 @@
-import type { Viewport } from '@uwqa/schemas';
+import type { BrowserEngine, Viewport } from '@uwqa/schemas';
 
 export interface NavigationResult {
   status: number | null;
@@ -32,6 +32,7 @@ export interface BrowserSession {
 
 export interface LaunchOptions {
   viewport: Viewport;
+  browser?: BrowserEngine;
   timeoutMs?: number;
   signal?: AbortSignal;
 }

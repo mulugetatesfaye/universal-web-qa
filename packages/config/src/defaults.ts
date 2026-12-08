@@ -34,6 +34,32 @@ export function createDefaultConfig(options: DefaultConfigOptions = {}): UwqaCon
       allowExternalDomains: [],
     },
     viewports: DEFAULT_VIEWPORTS.map((viewport) => ({ ...viewport })),
+    performance: {
+      enabled: false,
+      maxPages: 10,
+      formFactor: 'mobile',
+      budgets: {
+        performanceScore: 90,
+        lcpMs: 2_500,
+        cls: 0.1,
+        tbtMs: 200,
+      },
+    },
+    responsive: {
+      enabled: false,
+      viewports: DEFAULT_VIEWPORTS.map((viewport) => viewport.label),
+      failOnOverflow: true,
+    },
+    visual: {
+      enabled: false,
+      baselineDir: '.uwqa/visual-baselines',
+      viewports: ['mobile-360', 'tablet-768', 'desktop-1280'],
+      threshold: 0.01,
+    },
+    compatibility: {
+      enabled: false,
+      browsers: ['chromium', 'firefox', 'webkit'],
+    },
     security: {
       passiveOnly: true,
       allowActiveScanning: false,

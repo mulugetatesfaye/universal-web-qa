@@ -60,6 +60,29 @@ export function renderRunSummary(report: RunReport, reportPath: string, extras: 
     `Report: ${reportPath}`,
   ];
 
+  if (report.performance !== undefined) {
+    const unavailable =
+      report.performance.unavailableReason === undefined ? '' : ` — ${report.performance.unavailableReason}`;
+    lines.push(
+      `Performance: Lighthouse ${report.performance.status} (${report.performance.formFactor}, ${report.performance.pages.length} page(s))${unavailable}`,
+    );
+  }
+  if (report.responsive !== undefined) {
+    lines.push(
+      `Responsive: ${report.responsive.pages.length} check(s) across ${report.responsive.viewports.map((viewport) => viewport.label).join(', ')}, ${report.responsive.overflowPages} overflowing`,
+    );
+  }
+  if (report.visual !== undefined) {
+    lines.push(
+      `Visual: ${report.visual.matched} matched, ${report.visual.mismatched} mismatched, ${report.visual.missing} missing baseline(s), ${report.visual.errors} error(s)`,
+    );
+  }
+  if (report.compatibility !== undefined) {
+    lines.push(
+      `Compatibility: ${report.compatibility.browsers.map((browser) => `${browser.name} ${browser.status}`).join(', ')}`,
+    );
+  }
+
   if (extras.lifecycle !== undefined) {
     const lifecycle = extras.lifecycle;
     lines.push(
@@ -76,10 +99,10 @@ export function renderRunSummary(report: RunReport, reportPath: string, extras: 
     for (const warning of report.warnings) lines.push(`  - ${warning}`);
   }
 
-  if (summary.audited === 0) {
-    lines.push('', 'No pages were audited; no accessibility conclusions can be drawn.');
+  if (summary.audited === 0 && report.findings.length === 0) {
+    lines.push('', 'No pages were audited; no quality conclusions can be drawn.');
   } else if (report.findings.length === 0) {
-    lines.push('', 'No automated accessibility violations were detected on audited pages.');
+    lines.push('', 'No automated findings were detected by the enabled modules.');
   } else {
     lines.push('', 'Findings (automated checks only):');
     for (const finding of report.findings.slice(0, 20)) {

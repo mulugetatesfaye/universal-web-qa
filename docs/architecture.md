@@ -13,6 +13,10 @@ apps/cli
   └─> packages/runner
         ├─> packages/evidence ─> packages/schemas, packages/shared
         ├─> packages/accessibility ─> packages/browser, packages/schemas, packages/shared
+        ├─> packages/performance ─> packages/schemas, packages/shared (optional lighthouse/chrome-launcher at runtime)
+        ├─> packages/responsive ─> packages/browser, packages/schemas, packages/shared
+        ├─> packages/visual ─> packages/schemas, packages/shared (PNG via Node zlib)
+        ├─> packages/compatibility ─> packages/schemas, packages/shared
         ├─> packages/crawler ─> packages/browser, packages/shared
         ├─> packages/browser ─> packages/schemas, packages/shared
         └─> packages/schemas, packages/shared
@@ -40,7 +44,7 @@ All persisted structures are Zod schemas and their inferred TypeScript types:
 - `findings` — finding contract with bounded text, stable IDs, the five lifecycle statuses (`open`, `confirmed`, `false-positive`, `fixed`, `verified`), and derived priorities `P0`–`P4`.
 - `lifecycle` — persistent finding records and store (`schemaVersion: 1`): first/last seen, last run, occurrences, capped history, actors.
 - `evidence` — evidence references plus the per-run evidence index (`schemaVersion: 1`) with content hashes.
-- `run` — `schemaVersion: 1` run report: crawl limits, page reports, accessibility counts, findings, evidence, warnings, and summary priority counts.
+- `run` — `schemaVersion: 1` run report: crawl limits, page reports, accessibility counts, findings, evidence, warnings, summary priority counts, and optional `performance`, `responsive`, `visual`, and `compatibility` sections.
 
 `derivePriority(severity, confidence)` is deterministic: severity rank plus a confidence offset, clamped to `P0`–`P4`.
 
@@ -71,9 +75,9 @@ Framework-independent static discovery:
 
 Browser abstraction independent of Playwright so audits can be tested with fakes:
 
-- `BrowserProvider` launches a `BrowserSession` with a viewport; `BrowserPage` exposes navigate, title, in-page evaluate, script injection, screenshot, and close.
-- `createPlaywrightBrowserProvider` lazily imports Playwright, launches headless Chromium, and preserves the page's CSP.
-- Missing Playwright or Chromium raises a `CapabilityError` with the install command instead of crashing.
+- `BrowserProvider` launches a `BrowserSession` with a viewport and browser engine (`chromium`, `firefox`, or `webkit`); `BrowserPage` exposes navigate, title, in-page evaluate, script injection, screenshot, and close.
+- `createPlaywrightBrowserProvider` lazily imports Playwright, launches the selected engine headlessly, and preserves the page's CSP.
+- Missing Playwright or a browser binary raises a `CapabilityError` with the install command instead of crashing.
 - Session close is idempotent; cancellation aborts launch/navigation.
 
 ### `@uwqa/crawler`
@@ -92,6 +96,33 @@ Bounded breadth-first crawl:
 - Injects axe-core through page evaluation (no script tags), runs `axe.run(document, { resultTypes: ['violations','incomplete'] })`, and validates results with Zod.
 - Maps violations to findings: impact → severity, deterministic IDs, priority derivation, truncated descriptions/recommendations/reproduction steps, evidence references, `remediation.available: false`.
 - Automated findings are high confidence but not a manual review or compliance claim.
+
+### `@uwqa/performance`
+
+- Optional Lighthouse integration, loaded dynamically only when performance checks run; it is never installed automatically.
+- `runLighthouse` launches Chrome through `chrome-launcher` and normalizes category scores plus LCP, CLS, TBT, FCP, Speed Index, and total bytes.
+- Missing `lighthouse`, `chrome-launcher`, or Chrome raises `CapabilityError` with install guidance; the runner records status `unavailable` instead of fabricating a pass.
+- `evaluatePerformanceBudgets` compares configured budgets (score higher-is-better, timing/CLS/size lower-is-better) and `mapPerformanceResultToFindings` creates deterministic `fnd_perf_*` findings per failure.
+- Evidence stores only sanitized scores, metrics, and budget results, not the raw Lighthouse report.
+
+### `@uwqa/responsive`
+
+- `probeResponsivePage` evaluates in-page metrics: viewport width, document scroll width, viewport meta content, and up to ten offending elements with overflow pixels.
+- `mapResponsiveCheckToFindings` creates `fnd_resp_*` findings for horizontal overflow (when enforced) and for missing/incorrect `width=device-width` meta at widths up to 768px.
+- `responsiveEvidenceNeeded` limits evidence writes to checks that produce a finding.
+
+### `@uwqa/visual`
+
+- Dependency-free PNG decoding and comparison (`node:zlib`) for 8-bit RGB/RGBA non-interlaced images, with per-channel tolerance and a ratio threshold.
+- Baselines live under a confined directory as `manifest.json` plus `images/<key>.png`; keys hash browser, viewport, and URL.
+- Reads verify manifest size and SHA-256; writes are atomic.
+- A run never writes baselines. `writeVisualBaselines` is called only by `uwqa visual approve --confirm` after evidence is re-verified.
+- Mismatch findings (`fnd_vis_*`) recommend the explicit approval command and state that baselines are never updated automatically.
+
+### `@uwqa/compatibility`
+
+- Maps pages that fail in a specific engine to `fnd_comp_*` findings with the browser name and error.
+- The runner performs the crawl per engine; unavailable engines are recorded as `unavailable`, never as passes.
 
 ### `@uwqa/evidence`
 
@@ -118,18 +149,22 @@ Bounded breadth-first crawl:
 ### `@uwqa/runner`
 
 - `runAccessibilityAudit` validates the base URL (no credentials), confines the output directory, launches one browser session, and drives the crawler.
-- Per page: axe evidence is always written; a viewport screenshot is written when violations exist. Evidence is content-addressed with SHA-256 and stored under the run's `evidence/` directory, with an index.
+- Per page: axe evidence is written when accessibility is enabled; a viewport screenshot is written when violations exist. Evidence is content-addressed with SHA-256 and stored under the run's `evidence/` directory, with an index.
+- After the primary crawl, optional phase passes run in order: responsive, visual, compatibility, and performance. Each receives the primary browser, crawl pages, provider, evidence store, collector, clock, and abort signal.
+- Responsive and visual passes launch per configured viewport; visual never writes baselines. Compatibility reuses the primary crawl for the primary engine and crawls separately for other engines; capability failures become `unavailable`. Performance calls an injectable Lighthouse runner (default `runLighthouse`) and caps pages.
+- SECURITY, CANCELLED, and TIMEOUT errors propagate; other module failures become warnings and the module section is omitted, keeping the rest of the run honest.
 - Report URLs, finding URLs, evidence descriptions, and axe result URLs are redacted. Page titles, selectors, axe markup, and screenshots remain page-derived data and are treated as sensitive artifacts.
-- Caps: 5,000 findings, 200 warnings, bounded error text. The report is validated with `runReportSchema` before writing; schema failure is an internal `ExecutionError`.
+- Caps: 5,000 findings, 200 warnings, 10,000 responsive checks, 2,000 visual captures, bounded error text. The report is validated with `runReportSchema` before writing; schema failure is an internal `ExecutionError`.
 - `saveRunReport` validates and writes the canonical `report.json`.
 - Status is `completed` when at least one page loaded; `failed` when no page could be loaded or audited.
 
 ### `apps/cli`
 
-Commander program with injectable I/O for tests. `exitOverride` maps Commander errors to exit code 2; `UwqaError` maps to 2 for usage/config/not-found and 3 otherwise. Commands: `init`, `inspect`, `tools`, `config`, `scan`, `run`, `report`, and `findings list|update`. `scan` and `run` exit 3 when the report status is `failed` (no page could be audited).
+Commander program with injectable I/O for tests. `exitOverride` maps Commander errors to exit code 2; `UwqaError` maps to 2 for usage/config/not-found and 3 otherwise. Commands: `init`, `inspect`, `tools`, `config`, `scan`, `run`, `report`, `visual approve`, and `findings list|update`. `scan` and `run` exit 3 when the report status is `failed` (no page could be audited).
 
-- `run` reconciles findings, rewrites the canonical JSON report with lifecycle statuses, saves the store, verifies evidence, and renders configured Markdown/HTML.
+- `run` selects enabled modules from configuration and module ids, reconciles findings, rewrites the canonical JSON report with lifecycle statuses, saves the store, verifies evidence, and renders configured Markdown/HTML. `--viewports` and `--browsers` override the module lists for that run.
 - `report` selects an explicit or latest valid run, overlays current lifecycle statuses, verifies evidence, and writes or prints a report. Explicit `--output` files are not overwritten without `--force`.
+- `visual approve` requires `--confirm`, re-verifies each screenshot's evidence hash and size, and writes baselines through `writeVisualBaselines`.
 - `findings` lists or transitions persisted records; invalid transitions are usage errors.
 
 ## Data flow
@@ -146,7 +181,7 @@ uwqa scan
   -> loadConfig, gate crawl.enabled and accessibility module
   -> validate base URL; resolveWithin(outputDir)
   -> open run directory and evidence directory
-  -> load axe-core; launch Chromium session (one viewport)
+  -> load axe-core; launch Playwright session (primary engine, one viewport)
   -> crawlSite (BFS, same-origin default, limits, exclusions)
        -> runAxeOnPage -> evidence JSON (+ screenshot on violations)
        -> mapAxeViolationsToFindings (priority derived)
@@ -156,9 +191,15 @@ uwqa scan
   -> write report.json
 
 uwqa run
-  -> everything scan does
+  -> everything scan does, with the primary crawl reused by later passes
+  -> responsive pass: probe each configured viewport -> fnd_resp_* findings
+  -> visual pass: capture per viewport -> compare to baselines -> fnd_vis_* findings
+       (baselines are read only; a run never writes them)
+  -> compatibility pass: reuse primary engine crawl, crawl others
+       -> unavailable engines recorded as unavailable, not passes
+  -> performance pass: injectable Lighthouse runner -> budgets -> fnd_perf_* findings
   -> load findings.json and reconcile by deterministic ID
-  -> rewrite report.json with lifecycle statuses
+  -> rewrite report.json with lifecycle statuses and optional module sections
   -> save findings.json atomically
   -> summarize lifecycle
   -> verify evidence hashes
@@ -170,6 +211,11 @@ uwqa report [runId]
   -> load findings.json if present and overlay current statuses
   -> verify evidence hashes
   -> render Markdown/HTML/JSON, confined and overwrite-guarded
+
+uwqa visual approve [runId]
+  -> require --confirm; locate the run and its capture evidence
+  -> re-verify each screenshot's SHA-256 and size
+  -> write manifest.json and images/ atomically (the only baseline writer)
 
 uwqa findings list|update
   -> locate findings.json under reporting.outputDir

@@ -35,12 +35,12 @@ Every phase must leave the repository buildable, type-checked, and tested. Featu
 - [x] Severity/priority model and summary dashboards
 - [x] CLI `run` and `report` commands, plus `findings list|update` for explicit triage
 
-## Phase 4 — Performance, responsive, visual
+## Phase 4 — Performance, responsive, visual (complete)
 
-- [ ] Lighthouse integration with budgets
-- [ ] Multi-viewport responsive checks (360–1440)
-- [ ] Visual regression with explicit, approval-gated baseline updates
-- [ ] Cross-browser matrix support
+- [x] Lighthouse integration with configurable budgets (optional, injected; missing tooling reports `unavailable`)
+- [x] Multi-viewport responsive checks (6 configured viewports, 360–1440)
+- [x] Visual regression with explicit, approval-gated baseline updates (`uwqa visual approve --confirm`)
+- [x] Cross-browser matrix support (Chromium/Firefox/WebKit; missing engines report `unavailable`)
 
 ## Phase 5 — Security and API (explicit authorization required)
 
@@ -64,16 +64,20 @@ Every phase must leave the repository buildable, type-checked, and tested. Featu
 - [ ] Load/stress testing (k6) behind explicit authorization
 - [ ] Distribution: npm packages, skill packaging, docs site
 
-## Known limitations (Phase 3)
+## Known limitations (Phase 4)
 
-- Accessibility scans use one viewport per run and axe-core's automated rules only; `incomplete` results need manual review and a scan is not WCAG certification.
+- Accessibility scans check each page at one viewport per run and axe-core's automated rules only; `incomplete` results need manual review and a scan is not WCAG certification.
 - No authentication, cookies, or session support; credentialed base URLs are rejected.
 - Crawling is link-based and passive. It does not interact with forms, menus, or client-side state transitions.
 - Pages that fail to load or cannot be audited are reported as failed, never passed.
-- Browser installation is manual (`pnpm exec playwright install chromium`); missing browsers produce a capability error.
+- Browser installation is manual (`pnpm exec playwright install chromium|firefox|webkit`); missing browsers produce capability errors or `unavailable` engine status.
 - Project detection remains static heuristics; route inventories are explicitly incomplete.
 - `uwqa tools` reports availability but never installs or runs external tools.
 - Finding lifecycle transitions are explicit CLI actions; there is no automatic verification run, so `fixed` and `verified` reflect user-recorded judgment, not an automated regression proof.
 - Markdown and HTML are renderings of the canonical JSON report; there is no historical trend database beyond the current finding store and per-run artifacts.
-- Only accessibility execution is implemented; performance, responsive, visual, SEO, API, security, remediation, and MCP workflows are later phases.
+- Performance uses lab Lighthouse measurements only; field data, throttled profiles beyond Lighthouse defaults, and CI variance controls are not provided.
+- Responsive checks cover layout overflow and the viewport meta tag at configured widths; they do not test touch, gestures, or device-specific behavior.
+- Visual regression compares 8-bit RGB/RGBA non-interlaced PNGs with a tolerance; fonts, antialiasing, and animated content can cause noise, and baselines are updated only by explicit approval.
+- Cross-browser coverage is bounded by installed engines; unavailable engines are recorded as unavailable, never as passes. Interactive or authenticated flows are still out of scope.
+- SEO, API, security, remediation, and MCP workflows remain later phases.
 - Windows `.bat`/`.cmd` launchers cannot be probed without a shell and report as `missing`.

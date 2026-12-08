@@ -84,6 +84,56 @@ describe('validateConfig', () => {
   });
 });
 
+describe('Phase 4 configuration', () => {
+  it('ships disabled performance, responsive, visual, and compatibility modules by default', () => {
+    const config = createDefaultConfig();
+    expect(config.performance).toEqual({
+      enabled: false,
+      maxPages: 10,
+      formFactor: 'mobile',
+      budgets: { performanceScore: 90, lcpMs: 2_500, cls: 0.1, tbtMs: 200 },
+    });
+    expect(config.responsive.enabled).toBe(false);
+    expect(config.responsive.viewports).toEqual([
+      'mobile-360',
+      'mobile-390',
+      'tablet-768',
+      'laptop-1024',
+      'desktop-1280',
+      'desktop-1440',
+    ]);
+    expect(config.visual).toEqual({
+      enabled: false,
+      baselineDir: '.uwqa/visual-baselines',
+      viewports: ['mobile-360', 'tablet-768', 'desktop-1280'],
+      threshold: 0.01,
+    });
+    expect(config.compatibility).toEqual({ enabled: false, browsers: ['chromium', 'firefox', 'webkit'] });
+  });
+
+  it('validates form factors, engines, viewport lists, and thresholds', () => {
+    expect(() =>
+      validateConfig({ ...createDefaultConfig(), performance: { ...createDefaultConfig().performance, formFactor: 'watch' } }),
+    ).toThrow(/performance\.formFactor/);
+
+    expect(() =>
+      validateConfig({ ...createDefaultConfig(), compatibility: { enabled: true, browsers: ['netscape'] } }),
+    ).toThrow(/compatibility\.browsers/);
+
+    expect(() =>
+      validateConfig({ ...createDefaultConfig(), responsive: { enabled: true, viewports: [], failOnOverflow: true } }),
+    ).toThrow(/responsive\.viewports/);
+
+    expect(() =>
+      validateConfig({ ...createDefaultConfig(), visual: { ...createDefaultConfig().visual, threshold: 1.5 } }),
+    ).toThrow(/visual\.threshold/);
+
+    expect(() =>
+      validateConfig({ ...createDefaultConfig(), visual: { ...createDefaultConfig().visual, extra: true } }),
+    ).toThrow(/visual/);
+  });
+});
+
 describe('loadConfig', () => {
   it('returns defaults when no configuration file exists', async () => {
     const dir = await tempDir();
