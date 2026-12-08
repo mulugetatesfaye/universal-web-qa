@@ -16,27 +16,36 @@ export function isCommandUnavailableError(code: string | number | null | undefin
 }
 
 export interface SystemProbeOptions {
-  resolveFrom?: string;
+  resolveFrom?: string | readonly string[];
   env?: NodeJS.ProcessEnv;
 }
 
 export function createSystemProbeContext(options: SystemProbeOptions = {}): ToolProbeContext {
-  const require = createRequire(options.resolveFrom ?? import.meta.url);
+  const sources =
+    options.resolveFrom === undefined
+      ? [import.meta.url]
+      : typeof options.resolveFrom === 'string'
+        ? [options.resolveFrom]
+        : [...options.resolveFrom];
+  const requires = (sources.length === 0 ? [import.meta.url] : sources).map((source) => createRequire(source));
   const env = options.env ?? process.env;
 
   return {
     async probeModule(moduleName: string): Promise<ModuleProbeResult> {
-      let resolved: string;
-      try {
-        resolved = require.resolve(moduleName);
-      } catch {
-        return { found: false };
+      for (const require of requires) {
+        let resolved: string;
+        try {
+          resolved = require.resolve(moduleName);
+        } catch {
+          continue;
+        }
+        return {
+          found: true,
+          path: resolved,
+          version: await readModuleVersion(require, moduleName),
+        };
       }
-      return {
-        found: true,
-        path: resolved,
-        version: await readModuleVersion(require, moduleName),
-      };
+      return { found: false };
     },
 
     probeCommand(command, args, timeoutMs) {

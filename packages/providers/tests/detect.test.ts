@@ -1,6 +1,10 @@
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   TOOL_DESCRIPTORS,
+  createSystemProbeContext,
   detectTools,
   isCommandUnavailableError,
   parseVersion,
@@ -108,6 +112,17 @@ describe('tool detection', () => {
       only: ['playwright', 'vitest'],
     });
     expect(statuses.map((status) => status.id)).toEqual(['playwright', 'vitest']);
+  });
+
+  it('falls back across multiple module resolution roots', async () => {
+    const missingRoot = path.join(os.tmpdir(), 'uwqa-probe-missing', 'package.json');
+    const accessibilityPackage = fileURLToPath(new URL('../../accessibility/package.json', import.meta.url));
+    const context = createSystemProbeContext({ resolveFrom: [missingRoot, accessibilityPackage] });
+
+    const result = await context.probeModule('axe-core');
+    expect(result.found).toBe(true);
+    expect(result.path).toContain('axe-core');
+    expect(result.version).toMatch(/^4\./);
   });
 });
 

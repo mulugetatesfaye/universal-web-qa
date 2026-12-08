@@ -17,8 +17,8 @@ describe('Agent Skill package', () => {
     expect(frontmatter).toMatch(/^license:\s*Apache-2\.0\s*$/m);
   });
 
-  it('ships the Phase 1 reference documents', async () => {
-    for (const reference of ['architecture.md', 'project-discovery.md', 'safety.md']) {
+  it('ships the reference documents', async () => {
+    for (const reference of ['architecture.md', 'project-discovery.md', 'scanning.md', 'safety.md']) {
       await expect(access(path.join(skillDir, 'references', reference))).resolves.toBeUndefined();
     }
   });

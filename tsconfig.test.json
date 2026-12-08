@@ -16,7 +16,11 @@
       "@uwqa/config": ["packages/config/src/index.ts"],
       "@uwqa/providers": ["packages/providers/src/index.ts"],
       "@uwqa/project-detector": ["packages/project-detector/src/index.ts"],
-      "@uwqa/core": ["packages/core/src/index.ts"]
+      "@uwqa/core": ["packages/core/src/index.ts"],
+      "@uwqa/browser": ["packages/browser/src/index.ts"],
+      "@uwqa/crawler": ["packages/crawler/src/index.ts"],
+      "@uwqa/accessibility": ["packages/accessibility/src/index.ts"],
+      "@uwqa/runner": ["packages/runner/src/index.ts"]
     }
   },
   "include": [

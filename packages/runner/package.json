@@ -1,0 +1,31 @@
+{
+  "name": "@uwqa/runner",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Orchestrates crawl, accessibility audit, evidence capture, and validated run reports.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@uwqa/accessibility": "workspace:*",
+    "@uwqa/browser": "workspace:*",
+    "@uwqa/crawler": "workspace:*",
+    "@uwqa/schemas": "workspace:*",
+    "@uwqa/shared": "workspace:*"
+  }
+}

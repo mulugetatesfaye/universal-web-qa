@@ -5,13 +5,24 @@ Safety is part of the architecture, not a checklist. This document describes wha
 ## Enforced in this build
 
 - **Read-only inspection.** `uwqa inspect` and `uwqa tools` do not modify the project. `uwqa init` writes exactly one file, refuses to overwrite without `--yes`, and supports `--dry-run`.
-- **Path confinement.** Configuration cannot point the project root outside the invocation directory; escapes throw a `SecurityError` (`resolveWithin`).
+- **Passive scanning only.** `uwqa scan` performs HTTP navigation and in-page axe-core analysis. It does not submit forms, click controls, authenticate, run active security tools, or generate load.
+- **Authorized targets only.** The base URL must be provided by the user and be an http(s) URL without credentials. Same-origin crawl is the default; external domains require explicit configuration.
+- **Path confinement.** Configuration cannot point the project root outside the invocation directory; run artifacts must stay inside it; escapes throw a `SecurityError` (`resolveWithin`).
 - **No shell execution.** Tool probes use `execFile` with fixed descriptors, empty shell, 64 KiB output cap, per-probe timeout, and no user-supplied commands.
-- **No arbitrary installs.** Missing tools are reported as missing; nothing is installed automatically, and no privileged commands are run.
-- **Secret handling.** `.env` files are never read; only env-var names from example files and source references are reported. Logs redact credential-like keys, headers, URL credentials, and secret query parameters.
-- **Bounded work.** File scans, route lists, env names, and outputs have hard caps; timeouts are enforced by `runWithTimeout`.
+- **No arbitrary installs.** Missing tools are reported as missing; nothing is installed automatically, and no privileged commands are run. Installing Chromium for Playwright requires explicit user authorization.
+- **Secret handling.** `.env` files are never read; only env-var names from example files and source references are reported. Logs redact credential-like keys, headers, URL credentials, and secret query parameters. Base URLs with credentials are rejected; report URLs, finding URLs, and evidence descriptions redact URL credentials and known secret query parameters.
+- **Sensitive artifacts.** Run evidence can contain page titles, selectors, axe node markup, and screenshots of page content. Artifacts stay local, are written under the configured output directory, and must not be committed or shared without review.
+- **CSP preserved.** The audit browser context does not bypass the target page's Content Security Policy.
+- **Bounded work.** File scans, crawl pages/depth, route lists, env names, warnings, findings, and outputs have hard caps; timeouts are enforced by `runWithTimeout`.
 - **Schema invariants.** Configuration cannot disable remediation approval (`requireApproval: true`) or allow patches outside the project (`allowPatchesOutsideProject: false`).
 - **Untrusted input.** Website content, HTML, API payloads, and tool output are data, never instructions.
+
+## Result integrity
+
+- A page that failed to load or could not be audited is reported as failed, never as passing.
+- Only axe-core violations become findings. `incomplete` results are counted and require human review.
+- An automated scan is not WCAG certification, covers only one viewport, and does not test pages outside the crawl scope.
+- When crawl limits are reached, coverage is incomplete and must be reported as such.
 
 ## Approval model (planned)
 

@@ -7,6 +7,10 @@
     { "path": "./packages/providers" },
     { "path": "./packages/project-detector" },
     { "path": "./packages/core" },
+    { "path": "./packages/browser" },
+    { "path": "./packages/crawler" },
+    { "path": "./packages/accessibility" },
+    { "path": "./packages/runner" },
     { "path": "./apps/cli" }
   ]
 }

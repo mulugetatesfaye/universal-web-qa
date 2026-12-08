@@ -3,6 +3,7 @@ import { UWQA_VERSION, UwqaError, toErrorMessage } from '@uwqa/shared';
 import { runConfigCommand } from './commands/config.js';
 import { runInitCommand } from './commands/init.js';
 import { runInspectCommand } from './commands/inspect.js';
+import { runScanCommand } from './commands/scan.js';
 import { runToolsCommand } from './commands/tools.js';
 import { ExitCode } from './exit-codes.js';
 import { createStdIo } from './io.js';
@@ -37,6 +38,34 @@ export function buildProgram(deps: CliDependencies): Command {
     .action(async (options: { project?: string; config?: string; format?: string; output?: string; verbose?: boolean }) => {
       await runInspectCommand(deps, options);
     });
+
+  program
+    .command('scan')
+    .description('crawl a running site and run axe-core accessibility checks')
+    .option('--project <dir>', 'project directory (defaults to the current directory)')
+    .option('--config <path>', 'explicit configuration file')
+    .option('--base-url <url>', 'site URL to scan (defaults to project.baseUrl)')
+    .option('--viewport <label>', 'configured viewport label', 'desktop-1280')
+    .option('--max-pages <count>', 'maximum pages to crawl')
+    .option('--max-depth <depth>', 'maximum link depth')
+    .option('--output <dir>', 'report directory (defaults to reporting.outputDir)')
+    .option('--format <format>', 'output format: text or json', 'text')
+    .option('--verbose', 'enable debug logging')
+    .action(
+      async (options: {
+        project?: string;
+        config?: string;
+        baseUrl?: string;
+        viewport?: string;
+        maxPages?: string;
+        maxDepth?: string;
+        output?: string;
+        format?: string;
+        verbose?: boolean;
+      }) => {
+        await runScanCommand(deps, options);
+      },
+    );
 
   program
     .command('tools')
@@ -92,6 +121,8 @@ export async function runCli(argv: readonly string[], options: RunCliOptions = {
     cwd: options.cwd ?? process.cwd(),
     env: options.env ?? process.env,
     probes: options.probes,
+    browserProvider: options.browserProvider,
+    axeBundle: options.axeBundle,
   };
 
   const program = buildProgram(deps);

@@ -1,6 +1,6 @@
 {
   "name": "@uwqa/cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "The uwqa command line interface for Universal Web QA.",
   "license": "Apache-2.0",
@@ -18,10 +18,13 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "@uwqa/accessibility": "workspace:*",
+    "@uwqa/browser": "workspace:*",
     "@uwqa/config": "workspace:*",
     "@uwqa/core": "workspace:*",
     "@uwqa/project-detector": "workspace:*",
     "@uwqa/providers": "workspace:*",
+    "@uwqa/runner": "workspace:*",
     "@uwqa/schemas": "workspace:*",
     "@uwqa/shared": "workspace:*",
     "commander": "15.1.0"

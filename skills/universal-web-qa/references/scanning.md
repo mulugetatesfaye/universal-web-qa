@@ -1,0 +1,88 @@
+# Accessibility scanning
+
+`uwqa scan` is the only test-execution command in this build. It crawls an authorized, running site with headless Chromium and runs axe-core on each successfully loaded page at a single viewport.
+
+## Prerequisites
+
+- Node.js 22+ and a built CLI (`pnpm build`).
+- Playwright with Chromium installed: `pnpm exec playwright install chromium`. Installing a browser is a download; ask the user before running it.
+- The site is already running and its base URL is reachable.
+- Configuration allows crawling (`crawl.enabled`) and includes the `accessibility` module.
+- The user is authorized to test the target. Authentication is not supported.
+
+## What a scan does
+
+1. Validates the base URL (absolute http/https, no embedded credentials) and confines the output directory to the project root.
+2. Launches headless Chromium and creates one browser context at the selected viewport.
+3. Crawls breadth-first from the base URL:
+   - same-origin by default; `crawl.allowExternalDomains` widens scope explicitly;
+   - `crawl.excludePatterns` glob patterns skip matching URLs;
+   - `crawl.maxPages` and `crawl.maxDepth` bound the walk;
+   - redirects outside the allowed scope are not followed;
+   - HTTP >= 400 and navigation failures are recorded as failed pages.
+4. Injects axe-core into each successful page without bypassing the page's CSP, then runs it with `resultTypes: ['violations', 'incomplete']`.
+5. Writes evidence and findings, then validates and saves the run report.
+
+No forms are submitted, no buttons are clicked, no credentials are used, and no active security tests run.
+
+## Command
+
+```bash
+uwqa scan \
+  --base-url http://localhost:3000 \
+  --viewport desktop-1280 \
+  --max-pages 20 \
+  --max-depth 2
+```
+
+Useful flags:
+
+| Flag | Default | Notes |
+| --- | --- | --- |
+| `--base-url` | `project.baseUrl` | Required if no base URL is configured |
+| `--viewport` | `desktop-1280` | One configured label per run: `mobile-360`, `mobile-390`, `tablet-768`, `laptop-1024`, `desktop-1280`, `desktop-1440` |
+| `--max-pages` | `crawl.maxPages` (50) | 1–10,000 |
+| `--max-depth` | `crawl.maxDepth` (4) | 0–20; depth 0 visits only the base page |
+| `--output` | `reporting.outputDir` | Confined to the project root |
+| `--format` | `text` | `json` prints the full report to stdout |
+
+Start small (`--max-pages 10 --max-depth 1`) before broadening a scan.
+
+## Artifacts
+
+```
+<outputDir>/runs/<runId>/
+  report.json
+  evidence/
+    <hash>-axe.json
+    <hash>-screenshot.png
+```
+
+- `report.json` is validated against `runReportSchema` (schemaVersion 1). It includes status, base URL, viewport, browser/axe versions, crawl limits, per-page results, findings, evidence references (project-relative path, SHA-256, size), and warnings.
+- Every audited page gets an axe-core JSON evidence file. Its `url` is redacted.
+- A viewport screenshot is captured only when violations exist.
+- Artifacts may still contain page titles, selectors, axe node markup, and visible page content in screenshots. Treat them as sensitive, keep them local, and do not commit them.
+
+## Interpreting results
+
+- **Violations** become findings. axe impact maps to severity: `critical` → critical, `serious` → high, `moderate` → medium, `minor`/none → medium/low.
+- **Findings are automated checks, not a compliance certificate.** axe-core detects a subset of WCAG issues, and results depend on the page state at scan time.
+- **Incomplete** results are counted per page; they require human review and are not findings.
+- **Failed pages** (navigation errors, HTTP >= 400, redirects outside scope, axe failures) were not audited. Never describe them as passing.
+- **Crawl limits** and **accessibility errors** appear in `warnings`. If a limit was reached, coverage is incomplete.
+- Only one viewport is checked per run. Responsive behavior and visual issues are not assessed.
+- The report status is `failed` when no page could be loaded or audited; the CLI then exits `3` after writing the report.
+
+## Failure modes
+
+| Symptom | Meaning |
+| --- | --- |
+| Capability error mentioning Playwright | Library missing; install project dependencies |
+| Capability error mentioning Chromium | Browser binary missing; ask before running `pnpm exec playwright install chromium` |
+| `USAGE` error about credentials | Base URL contains credentials; authentication is unsupported |
+| `SECURITY` error about output | Output directory escapes the project root |
+| `Scan failed: no reachable page was audited` | Every page failed; report contains per-page errors |
+
+## What to report to the user
+
+State the target, viewport, crawl bounds, pages visited, pages failed, audited pages, findings by severity, warnings, and report path. Mention `incomplete` counts and manual-review needs. Offer next steps that are actually available, such as a deeper scan of the same site or static project inspection; do not offer remediation or other test modules as if they exist.

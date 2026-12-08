@@ -14,6 +14,10 @@ export default defineConfig({
       '@uwqa/providers': packageEntry('providers'),
       '@uwqa/project-detector': packageEntry('project-detector'),
       '@uwqa/core': packageEntry('core'),
+      '@uwqa/browser': packageEntry('browser'),
+      '@uwqa/crawler': packageEntry('crawler'),
+      '@uwqa/accessibility': packageEntry('accessibility'),
+      '@uwqa/runner': packageEntry('runner'),
     },
   },
   test: {

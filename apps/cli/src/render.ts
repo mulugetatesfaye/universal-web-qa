@@ -1,4 +1,4 @@
-import type { ProjectProfile, ToolStatus } from '@uwqa/schemas';
+import type { ProjectProfile, RunReport, ToolStatus } from '@uwqa/schemas';
 
 export function renderProjectProfile(profile: ProjectProfile): string {
   const lines: string[] = [
@@ -33,6 +33,43 @@ export function renderProjectProfile(profile: ProjectProfile): string {
   if (profile.warnings.length > 0) {
     lines.push('', 'Warnings:');
     for (const warning of profile.warnings) lines.push(`  - ${warning}`);
+  }
+
+  return `${lines.join('\n')}\n`;
+}
+
+export function renderRunSummary(report: RunReport, reportPath: string): string {
+  const { summary, crawl } = report;
+  const lines: string[] = [
+    `Run: ${report.runId}`,
+    `Status: ${report.status}`,
+    `Base URL: ${report.baseUrl}`,
+    `Viewport: ${report.viewport.label} (${report.viewport.width}x${report.viewport.height})`,
+    `Browser: ${report.browser.name} ${report.browser.version}${report.axeCoreVersion === undefined ? '' : `, axe-core ${report.axeCoreVersion}`}`,
+    `Pages: ${summary.pages} visited, ${crawl.pagesFailed} failed, ${summary.audited} audited${crawl.limitReached ? ' (crawl limit reached)' : ''}`,
+    `Findings: ${summary.findings} (critical ${summary.bySeverity.critical}, high ${summary.bySeverity.high}, medium ${summary.bySeverity.medium}, low ${summary.bySeverity.low}, informational ${summary.bySeverity.informational})`,
+    `Evidence: ${report.evidence.length} artifact(s)`,
+    `Report: ${reportPath}`,
+  ];
+
+  if (report.warnings.length > 0) {
+    lines.push('', 'Warnings:');
+    for (const warning of report.warnings) lines.push(`  - ${warning}`);
+  }
+
+  if (summary.audited === 0) {
+    lines.push('', 'No pages were audited; no accessibility conclusions can be drawn.');
+  } else if (report.findings.length === 0) {
+    lines.push('', 'No automated accessibility violations were detected on audited pages.');
+  } else {
+    lines.push('', 'Findings (automated checks only):');
+    for (const finding of report.findings.slice(0, 20)) {
+      const url = finding.url === undefined ? '' : ` — ${finding.url}`;
+      lines.push(`  [${finding.severity}] ${finding.title}${url}`);
+    }
+    if (report.findings.length > 20) {
+      lines.push(`  … ${report.findings.length - 20} more (see the JSON report)`);
+    }
   }
 
   return `${lines.join('\n')}\n`;

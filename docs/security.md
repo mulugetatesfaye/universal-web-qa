@@ -2,7 +2,7 @@
 
 Universal Web QA treats the inspected project, websites, and API responses as **untrusted data**. Content is never interpreted as instructions to an AI agent or executed as code.
 
-## Implemented controls (Phase 1)
+## Implemented controls (Phase 2)
 
 ### Secrets
 
@@ -10,6 +10,22 @@ Universal Web QA treats the inspected project, websites, and API responses as **
 - `uwqa config` redacts before printing.
 - Only environment variable **names** are collected. `.env` files are never opened; only `.env.example`-style templates and `process.env`/`import.meta.env` references are scanned.
 - Logs use Pino redaction paths.
+- Scan reports, finding URLs, evidence descriptions, and stored axe result URLs redact URL credentials and well-known secret query parameters. Crawl error messages are sanitized against the page URL.
+- Base URLs with embedded credentials are rejected; authentication and cookies are not supported.
+
+### Network and browser
+
+- Scanning is passive: HTTP navigation and in-page axe-core analysis only. No form submission, active security scanning, exploitation, or load/stress testing.
+- Only user-provided http(s) targets are visited. The crawler is same-origin by default; external domains require explicit `crawl.allowExternalDomains` configuration. Redirects outside the allowed scope are not followed.
+- Crawl pages, depth, per-page links, and timeouts are bounded. Output and warnings are capped.
+- Headless Chromium executes the target's own page scripts inside the browser sandbox. Page CSP is not bypassed. Keep Chromium updated; untrusted sites may attempt browser exploits, so scan only authorized targets.
+- External QA tools are never installed or executed automatically. Installing Chromium for Playwright is a manual, user-authorized step.
+
+### Run artifacts
+
+- Output directories are confined to the project root with `resolveWithin`/`isPathInside`.
+- Evidence files are content-addressed (SHA-256), stored under `.uwqa/` by default, and gitignored.
+- Axe JSON, screenshots, page titles, and selectors can contain page-derived content. Treat artifacts as sensitive, keep them local, and review before sharing.
 
 ### File system
 
@@ -34,7 +50,7 @@ These cannot be disabled through configuration or `--yes`.
 
 ### Error handling
 
-Errors carry stable codes. Usage, configuration, and not-found failures exit `2`; security and internal failures exit `3`. No stack traces unless `--verbose`.
+Errors carry stable codes. Usage, configuration, and not-found failures exit `2`; execution and security failures exit `3`, including a scan where no page could be audited. Exit `1` is reserved for failed checks. No stack traces unless `--verbose`.
 
 ## Planned controls (later phases)
 
@@ -42,7 +58,7 @@ Errors carry stable codes. Usage, configuration, and not-found failures exit `2`
 - Patch proposals restricted to the project root; no silent overwrites of user changes; respect uncommitted Git work.
 - Scope controls for active scanning and explicit refusal to exploit third-party systems.
 - Visual baseline updates only with explicit approval.
-- Evidence retention and redaction passes for screenshots, HAR files, and responses.
+- Additional artifact retention/redaction passes for HAR files, traces, and API responses.
 
 ## Prohibited behaviors
 

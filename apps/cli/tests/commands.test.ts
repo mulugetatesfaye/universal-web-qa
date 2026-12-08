@@ -3,7 +3,14 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { AxeCoreBundle } from '@uwqa/accessibility';
+import type { BrowserProvider } from '@uwqa/browser';
 import type { ToolProbeContext } from '@uwqa/providers';
+import {
+  FAKE_AXE_BUNDLE,
+  FakeBrowserProvider,
+  axeViolationResult,
+} from '../../../tests/helpers/fake-browser.js';
 import { runCli } from '../src/cli.js';
 import { createStringIo } from '../src/io.js';
 
@@ -23,7 +30,13 @@ interface RunResult {
 
 async function run(
   args: readonly string[],
-  options: { cwd: string; probes?: ToolProbeContext; env?: NodeJS.ProcessEnv },
+  options: {
+    cwd: string;
+    probes?: ToolProbeContext;
+    env?: NodeJS.ProcessEnv;
+    browserProvider?: BrowserProvider;
+    axeBundle?: AxeCoreBundle;
+  },
 ): Promise<RunResult> {
   const io = createStringIo();
   const code = await runCli(args, {
@@ -31,8 +44,22 @@ async function run(
     cwd: options.cwd,
     env: options.env ?? {},
     probes: options.probes,
+    browserProvider: options.browserProvider,
+    axeBundle: options.axeBundle,
   });
   return { code, stdout: io.stdout, stderr: io.stderr };
+}
+
+async function writeScanConfig(dir: string, overrides: Record<string, unknown> = {}): Promise<void> {
+  const config = {
+    version: 1,
+    project: { root: '.', baseUrl: 'http://site.test/' },
+    modules: ['accessibility'],
+    crawl: { maxPages: 2, maxDepth: 1 },
+    reporting: { outputDir: 'reports' },
+    ...overrides,
+  };
+  await writeFile(path.join(dir, 'uwqa.config.json'), JSON.stringify(config), 'utf8');
 }
 
 afterEach(async () => {
@@ -145,6 +172,109 @@ describe('uwqa tools', () => {
     const result = await run(['tools', '--only', 'nope'], { cwd: dir, probes });
     expect(result.code).toBe(2);
     expect(result.stderr).toContain('Unknown tool id');
+  });
+});
+
+describe('uwqa scan', () => {
+  function providerWithViolation(): FakeBrowserProvider {
+    return new FakeBrowserProvider({
+      pages: {
+        'http://site.test/': {
+          title: 'Home',
+          links: ['/about'],
+          axeResults: axeViolationResult('http://site.test/'),
+        },
+        'http://site.test/about': { title: 'About', links: [], axeResults: { violations: [], incomplete: [] } },
+      },
+    });
+  }
+
+  it('writes a validated JSON report and prints it', async () => {
+    const dir = await tempDir();
+    await writeScanConfig(dir);
+    const provider = providerWithViolation();
+
+    const result = await run(['scan', '--format', 'json'], {
+      cwd: dir,
+      browserProvider: provider,
+      axeBundle: FAKE_AXE_BUNDLE,
+    });
+
+    expect(result.code).toBe(0);
+    const report = JSON.parse(result.stdout) as {
+      schemaVersion: number;
+      status: string;
+      summary: { pages: number; findings: number };
+      evidence: unknown[];
+    };
+    expect(report.schemaVersion).toBe(1);
+    expect(report.status).toBe('completed');
+    expect(report.summary).toMatchObject({ pages: 2, findings: 1 });
+    expect(report.evidence.length).toBeGreaterThan(0);
+
+    const runsDir = path.join(dir, 'reports', 'runs');
+    expect(existsSync(runsDir)).toBe(true);
+  });
+
+  it('prints a readable summary with findings and the report path', async () => {
+    const dir = await tempDir();
+    await writeScanConfig(dir);
+
+    const result = await run(['scan'], {
+      cwd: dir,
+      browserProvider: providerWithViolation(),
+      axeBundle: FAKE_AXE_BUNDLE,
+    });
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain('Run: run_');
+    expect(result.stdout).toContain('Findings: 1');
+    expect(result.stdout).toContain('Images must have alternate text');
+    expect(result.stdout).toContain('Report: reports/runs/');
+  });
+
+  it('requires a base URL, a known viewport, and the accessibility module', async () => {
+    const dir = await tempDir();
+    await writeScanConfig(dir, { project: { root: '.' } });
+    const noBaseUrl = await run(['scan'], { cwd: dir, axeBundle: FAKE_AXE_BUNDLE });
+    expect(noBaseUrl.code).toBe(2);
+    expect(noBaseUrl.stderr).toContain('No base URL configured');
+
+    await writeScanConfig(dir);
+    const badViewport = await run(['scan', '--viewport', 'watch'], { cwd: dir, axeBundle: FAKE_AXE_BUNDLE });
+    expect(badViewport.code).toBe(2);
+    expect(badViewport.stderr).toContain('Unknown viewport');
+
+    await writeScanConfig(dir, { modules: ['seo'] });
+    const disabled = await run(['scan'], { cwd: dir, axeBundle: FAKE_AXE_BUNDLE });
+    expect(disabled.code).toBe(2);
+    expect(disabled.stderr).toContain('accessibility module is disabled');
+  });
+
+  it('rejects credentialed base URLs', async () => {
+    const dir = await tempDir();
+    await writeScanConfig(dir);
+    const result = await run(['scan', '--base-url', 'http://user:pass@site.test/'], {
+      cwd: dir,
+      axeBundle: FAKE_AXE_BUNDLE,
+    });
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain('must not contain credentials');
+  });
+
+  it('exits with an execution error when no page can be loaded', async () => {
+    const dir = await tempDir();
+    await writeScanConfig(dir);
+    const provider = new FakeBrowserProvider({
+      pages: { 'http://site.test/': { navigationError: 'ERR_CONNECTION_REFUSED' } },
+    });
+
+    const result = await run(['scan'], { cwd: dir, browserProvider: provider, axeBundle: FAKE_AXE_BUNDLE });
+
+    expect(result.code).toBe(3);
+    expect(result.stdout).toContain('Status: failed');
+    expect(result.stderr).toContain('Scan failed');
+    expect(result.stderr).toContain('Report: reports/runs/');
   });
 });
 

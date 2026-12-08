@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+import path from 'node:path';
 import { TOOL_DESCRIPTORS, createSystemProbeContext, detectTools } from '@uwqa/providers';
 import { UsageError } from '@uwqa/shared';
 import { renderToolTable } from '../render.js';
@@ -13,6 +15,20 @@ export interface ToolsOptions {
 const DEFAULT_TIMEOUT_MS = 5_000;
 const MIN_TIMEOUT_MS = 500;
 const MAX_TIMEOUT_MS = 60_000;
+const BUNDLED_PACKAGES = ['@uwqa/browser', '@uwqa/accessibility'] as const;
+
+function createDefaultProbeContext(deps: CliDependencies) {
+  const resolveFrom: string[] = [path.join(deps.cwd, 'package.json')];
+  const require = createRequire(import.meta.url);
+  for (const packageName of BUNDLED_PACKAGES) {
+    try {
+      resolveFrom.push(require.resolve(packageName));
+    } catch {
+      // The package is unavailable in this build; the project root is still probed.
+    }
+  }
+  return createSystemProbeContext({ resolveFrom, env: deps.env });
+}
 
 function parseTimeout(raw: string | undefined): number {
   if (raw === undefined) return DEFAULT_TIMEOUT_MS;
@@ -49,7 +65,7 @@ export async function runToolsCommand(deps: CliDependencies, options: ToolsOptio
   const only = parseOnly(options.only);
   const statuses = await detectTools(
     TOOL_DESCRIPTORS,
-    deps.probes ?? createSystemProbeContext(),
+    deps.probes ?? createDefaultProbeContext(deps),
     { timeoutMs, ...(only === undefined ? {} : { only }) },
   );
 

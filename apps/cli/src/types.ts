@@ -1,3 +1,5 @@
+import type { AxeCoreBundle } from '@uwqa/accessibility';
+import type { BrowserProvider } from '@uwqa/browser';
 import type { ToolProbeContext } from '@uwqa/providers';
 
 export interface Io {
@@ -10,6 +12,8 @@ export interface CliDependencies {
   cwd: string;
   env: NodeJS.ProcessEnv;
   probes: ToolProbeContext | undefined;
+  browserProvider: BrowserProvider | undefined;
+  axeBundle: AxeCoreBundle | undefined;
 }
 
 export interface RunCliOptions {
@@ -17,4 +21,6 @@ export interface RunCliOptions {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
   probes?: ToolProbeContext;
+  browserProvider?: BrowserProvider;
+  axeBundle?: AxeCoreBundle;
 }

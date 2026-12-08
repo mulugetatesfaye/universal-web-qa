@@ -18,19 +18,19 @@ Every phase must leave the repository buildable, type-checked, and tested. Featu
 - [x] Fixtures for Next.js, static, and unknown projects
 - [x] CI workflow, documentation, licensing
 
-## Phase 2 — Scanning foundation
+## Phase 2 — Scanning foundation (accessibility slice complete)
 
-- [ ] Browser automation provider (Playwright) with graceful capability degradation
-- [ ] Local site server / base URL health checks
-- [ ] Crawler producing a bounded page inventory and screenshots
-- [ ] Accessibility checks (axe-core) with evidence capture
+- [x] Browser automation provider (Playwright) with graceful capability degradation
+- [ ] Local site server / base URL health checks (base URL reachability is implied by the first crawl page; no server management)
+- [x] Crawler producing a bounded page inventory and violation screenshots
+- [x] Accessibility checks (axe-core) with evidence capture
 - [ ] HTML/SEO static checks (html-validate, metadata inspection)
-- [ ] Structured run artifacts (JSON) validated by schemas
+- [x] Structured run artifacts (JSON) validated by schemas
 
 ## Phase 3 — Findings and reporting
 
 - [ ] Finding lifecycle: open, confirmed, false-positive, fixed, verified
-- [ ] Evidence store with hashes and reproducible steps
+- [ ] Evidence store with hashes and reproducible steps (partial: content-addressed axe JSON and screenshots exist)
 - [ ] Report renderers: Markdown, HTML, JSON
 - [ ] Severity/priority model and summary dashboards
 - [ ] CLI `run` and `report` commands
@@ -64,9 +64,14 @@ Every phase must leave the repository buildable, type-checked, and tested. Featu
 - [ ] Load/stress testing (k6) behind explicit authorization
 - [ ] Distribution: npm packages, skill packaging, docs site
 
-## Known limitations (Phase 1)
+## Known limitations (Phase 2 accessibility slice)
 
-- Project detection is static heuristics only; route inventories are explicitly incomplete.
+- Accessibility scans use one viewport per run and axe-core's automated rules only; `incomplete` results need manual review and a scan is not WCAG certification.
+- No authentication, cookies, or session support; credentialed base URLs are rejected.
+- Crawling is link-based and passive. It does not interact with forms, menus, or client-side state transitions.
+- Pages that fail to load or cannot be audited are reported as failed, never passed.
+- Browser installation is manual (`pnpm exec playwright install chromium`); missing browsers produce a capability error.
+- Project detection remains static heuristics; route inventories are explicitly incomplete.
 - `uwqa tools` reports availability but never installs or runs external tools.
-- No network requests, browser automation, or test execution yet.
+- Only JSON run artifacts exist; Markdown/HTML renderers, multi-module execution, and remediation are later phases.
 - Windows `.bat`/`.cmd` launchers cannot be probed without a shell and report as `missing`.

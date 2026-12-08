@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/.tsbuildinfo"
+  },
+  "include": ["src"],
+  "references": [
+    { "path": "../accessibility" },
+    { "path": "../browser" },
+    { "path": "../crawler" },
+    { "path": "../schemas" },
+    { "path": "../shared" }
+  ]
+}

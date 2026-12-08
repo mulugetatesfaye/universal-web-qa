@@ -200,6 +200,12 @@ importers:
 
   apps/cli:
     dependencies:
+      '@uwqa/accessibility':
+        specifier: workspace:*
+        version: link:../../packages/accessibility
+      '@uwqa/browser':
+        specifier: workspace:*
+        version: link:../../packages/browser
       '@uwqa/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -212,6 +218,9 @@ importers:
       '@uwqa/providers':
         specifier: workspace:*
         version: link:../../packages/providers
+      '@uwqa/runner':
+        specifier: workspace:*
+        version: link:../../packages/runner
       '@uwqa/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas
@@ -221,6 +230,36 @@ importers:
       commander:
         specifier: 15.1.0
         version: 15.1.0
+
+  packages/accessibility:
+    dependencies:
+      '@uwqa/browser':
+        specifier: workspace:*
+        version: link:../browser
+      '@uwqa/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+      '@uwqa/shared':
+        specifier: workspace:*
+        version: link:../shared
+      axe-core:
+        specifier: 4.14.1
+        version: 4.14.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
+  packages/browser:
+    dependencies:
+      '@uwqa/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+      '@uwqa/shared':
+        specifier: workspace:*
+        version: link:../shared
+      playwright:
+        specifier: 1.65.2
+        version: 1.65.2
 
   packages/config:
     dependencies:
@@ -246,6 +285,15 @@ importers:
         specifier: 10.4.0
         version: 10.4.0
 
+  packages/crawler:
+    dependencies:
+      '@uwqa/browser':
+        specifier: workspace:*
+        version: link:../browser
+      '@uwqa/shared':
+        specifier: workspace:*
+        version: link:../shared
+
   packages/project-detector:
     dependencies:
       '@uwqa/schemas':
@@ -257,6 +305,24 @@ importers:
 
   packages/providers:
     dependencies:
+      '@uwqa/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+      '@uwqa/shared':
+        specifier: workspace:*
+        version: link:../shared
+
+  packages/runner:
+    dependencies:
+      '@uwqa/accessibility':
+        specifier: workspace:*
+        version: link:../accessibility
+      '@uwqa/browser':
+        specifier: workspace:*
+        version: link:../browser
+      '@uwqa/crawler':
+        specifier: workspace:*
+        version: link:../crawler
       '@uwqa/schemas':
         specifier: workspace:*
         version: link:../schemas
@@ -428,6 +494,10 @@ packages:
     resolution: {integrity: sha512-kNOjDqAh7px0XWNI+4QbzoiR/nTkHAWNud2uvnJquD1/x5a7EQZMJT0AczqK0Qn67oY/TTQ1LbUKajZpp3I9tQ==}
     engines: {node: '>=8.0.0'}
 
+  axe-core@4.14.1:
+    resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
+    engines: {node: '>=4'}
+
   chai@6.3.0:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
     engines: {node: '>=18'}
@@ -575,6 +645,16 @@ packages:
 
   pino@10.4.0:
     resolution: {integrity: sha512-bk1ZMTwG/Vymx+zPoa28MhNzucFvXJWp3csrSuxuHPSMeUettaCoQ5Jvg07mtC4JGNpcfTwz41oVCnNgBK9+vA==}
+    hasBin: true
+
+  playwright-core@1.65.2:
+    resolution: {integrity: sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==}
+    engines: {node: '>=20'}
+    hasBin: true
+
+  playwright@1.65.2:
+    resolution: {integrity: sha512-Bfg9lfUnqknFzjWrvz2GMckl656TWYwDHiR+T8MQK1V+Sp1D+ODuxpcsnMQ31BYH+LBiKs6kXRMInesqO8F41w==}
+    engines: {node: '>=20'}
     hasBin: true
 
   postcss@8.5.34:
@@ -824,6 +904,8 @@ snapshots:
 
   atomic-sleep@1.0.0: {}
 
+  axe-core@4.14.1: {}
+
   chai@6.3.0: {}
 
   commander@15.1.0: {}
@@ -930,6 +1012,12 @@ snapshots:
       safe-stable-stringify: 2.5.0
       sonic-boom: 4.2.1
       thread-stream: 4.2.1
+
+  playwright-core@1.65.2: {}
+
+  playwright@1.65.2:
+    dependencies:
+      playwright-core: 1.65.2
 
   postcss@8.5.34:
     dependencies:
